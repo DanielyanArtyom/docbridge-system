@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 1073" width="1300" height="1073" font-family="Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb347"/></marker><style>
+      .pub { fill: #3a3a3a; stroke: #b0b0b0; stroke-width: 1.5; }
+      .svc { fill: #1f3347; stroke: #3b78d8; stroke-width: 1.5; }
+      .sto { fill: #24412f; stroke: #3fbf7f; stroke-width: 1.5; }
+      .af  { fill: #2b2650; stroke: #7b61e8; stroke-width: 1.5; }
+      .ht  { fill: #ffffff; font-size: 16px; font-weight: 700; text-anchor: middle; }
+      .life { stroke: #5a5a5a; stroke-width: 1.5; stroke-dasharray: 6 6; }
+      .m  { fill: none; stroke: #e8e8e8; stroke-width: 1.8; marker-end: url(#a); }
+      .md { fill: none; stroke: #e8e8e8; stroke-width: 1.8; stroke-dasharray: 8 6; marker-end: url(#a); }
+      .mo { fill: none; stroke: #ffb347; stroke-width: 2.2; stroke-dasharray: 8 6; marker-end: url(#ao); }
+      .l  { fill: #e6e6e6; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .lo { fill: #ffb347; font-size: 13px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .note { fill: #26262b; stroke: #8a8a8a; stroke-width: 1.2; }
+      .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
+</style></defs>
+<rect width="1300" height="1073" fill="#141414"/>
+<text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-1: Browse destinations</text>
+<text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: log in → start a batch → browse teams, binders and folders</text>
+<text x="1260" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer · orange: time-critical</text>
+<line class="life" x1="170" y1="170" x2="170" y2="933"/>
+<line class="life" x1="490" y1="170" x2="490" y2="933"/>
+<line class="life" x1="810" y1="170" x2="810" y2="933"/>
+<line class="life" x1="1130" y1="170" x2="1130" y2="933"/>
+<rect class="pub" x="75" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="170" y="146">Client (SPA)</text>
+<rect class="svc" x="395" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="490" y="146">Auth Service</text>
+<rect class="svc" x="715" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="810" y="146">DocBridge API</text>
+<rect class="svc" x="1035" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="1130" y="146">DMS Service</text>
+<path class="m" d="M170,229 H490"/>
+<text class="l" x="330" y="219">① Log in</text>
+<rect class="note" x="365" y="259" width="250" height="44" rx="8"/>
+<text class="nt" x="490" y="277">Verifies the credentials,</text>
+<text class="nt" x="490" y="293">issues a JWT</text>
+<path class="md" d="M490,351 H170"/>
+<text class="l" x="330" y="341">JWT</text>
+<rect class="note" x="45" y="381" width="250" height="28" rx="8"/>
+<text class="nt" x="170" y="399">② The user starts a new batch</text>
+<path class="m" d="M170,473 H810"/>
+<text class="l" x="490" y="447">③ Request the user's teams</text>
+<text class="l" x="490" y="463">(the JWT is sent with every request)</text>
+<rect class="note" x="685" y="503" width="250" height="28" rx="8"/>
+<text class="nt" x="810" y="521">Verifies the JWT</text>
+<path class="m" d="M810,579 H1130"/>
+<text class="l" x="970" y="569">Read the user's teams</text>
+<path class="md" d="M1130,633 H810"/>
+<text class="l" x="970" y="623">Teams with DocBridge enabled</text>
+<path class="mo" d="M810,687 H170"/>
+<text class="lo" x="490" y="677">Teams · &lt; 1 s</text>
+<path class="m" d="M170,741 H810"/>
+<text class="l" x="490" y="731">④ Expand a team or binder</text>
+<path class="m" d="M810,795 H1130"/>
+<text class="l" x="970" y="785">Read binders and folders</text>
+<path class="md" d="M1130,849 H810"/>
+<text class="l" x="970" y="839">Only those the user may access</text>
+<path class="mo" d="M810,903 H170"/>
+<text class="lo" x="490" y="893">Binders and folders · &lt; 1 s</text>
+<rect x="40" y="963" width="1220" height="80" rx="8" fill="#2a1f1f" stroke="#d04040" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="60" y="991" fill="#ff8a80" font-size="14" font-weight="700">Rejected</text>
+<text x="60" y="1017" fill="#f0f0f0" font-size="14">A request without a valid JWT is rejected.</text>
+<text x="60" y="1037" fill="#f0f0f0" font-size="14">A destination outside the user's teams cannot be selected, even if it is requested directly through the API.</text>
+</svg>
