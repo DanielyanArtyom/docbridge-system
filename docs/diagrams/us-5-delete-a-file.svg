@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 819" width="1300" height="819" font-family="Inter, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1510 1219" width="1510" height="1219" font-family="Inter, Helvetica, Arial, sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb347"/></marker><style>
       .pub { fill: #3a3a3a; stroke: #b0b0b0; stroke-width: 1.5; }
       .svc { fill: #1f3347; stroke: #3b78d8; stroke-width: 1.5; }
@@ -14,40 +14,63 @@
       .note { fill: #26262b; stroke: #8a8a8a; stroke-width: 1.2; }
       .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
 </style></defs>
-<rect width="1300" height="819" fill="#141414"/>
+<rect width="1510" height="1219" fill="#141414"/>
 <text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-5: Delete a file</text>
 <text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: open a submitted job → delete a file → the file is removed everywhere</text>
-<text x="1260" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer · orange: time-critical</text>
-<line class="life" x1="170" y1="170" x2="170" y2="679"/>
-<line class="life" x1="650" y1="170" x2="650" y2="679"/>
-<line class="life" x1="1130" y1="170" x2="1130" y2="679"/>
-<rect class="pub" x="75" y="110" width="190" height="60" rx="10"/>
-<text class="ht" x="170" y="146">Client (SPA)</text>
-<rect class="svc" x="555" y="110" width="190" height="60" rx="10"/>
-<text class="ht" x="650" y="146">DocBridge API</text>
+<text x="1470" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer · orange: time-critical</text>
+<line class="life" x1="130" y1="170" x2="130" y2="1079"/>
+<line class="life" x1="380" y1="170" x2="380" y2="1079"/>
+<line class="life" x1="630" y1="170" x2="630" y2="1079"/>
+<line class="life" x1="880" y1="170" x2="880" y2="1079"/>
+<line class="life" x1="1130" y1="170" x2="1130" y2="1079"/>
+<line class="life" x1="1380" y1="170" x2="1380" y2="1079"/>
+<rect class="pub" x="35" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="130" y="146">User</text>
+<rect class="pub" x="285" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="380" y="146">Client (SPA)</text>
+<rect class="pub" x="535" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="630" y="146">Gateway</text>
+<rect class="svc" x="785" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="880" y="146">DocBridge API</text>
 <rect class="sto" x="1035" y="110" width="190" height="60" rx="10"/>
-<text class="ht" x="1130" y="146">Azure Blob</text>
-<rect class="note" x="45" y="205" width="250" height="28" rx="8"/>
-<text class="nt" x="170" y="223">The user is logged in (see US-1)</text>
-<path class="m" d="M170,281 H650"/>
-<text class="l" x="410" y="271">① Open a job the user submitted</text>
-<path class="md" d="M650,335 H170"/>
-<text class="l" x="410" y="325">Job with its files</text>
-<path class="m" d="M170,389 H650"/>
-<text class="l" x="410" y="379">② Delete a file</text>
-<rect class="note" x="525" y="419" width="250" height="44" rx="8"/>
-<text class="nt" x="650" y="437">Checks that the user</text>
-<text class="nt" x="650" y="453">submitted the job</text>
-<path class="m" d="M650,511 H1130"/>
-<text class="l" x="890" y="501">③ Delete the file</text>
-<rect class="note" x="525" y="541" width="250" height="60" rx="8"/>
-<text class="nt" x="650" y="559">Removes the file records.</text>
-<text class="nt" x="650" y="575">Unfinished tasks fail:</text>
-<text class="nt" x="650" y="591">"file deleted"</text>
-<path class="md" d="M650,649 H170"/>
-<text class="l" x="410" y="639">File deleted</text>
-<rect x="40" y="709" width="1220" height="80" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
-<text x="60" y="737" fill="#7fe0b0" font-size="14" font-weight="700">Rules</text>
-<text x="60" y="763" fill="#f0f0f0" font-size="14">Only the user who submitted a job can delete its files.</text>
-<text x="60" y="783" fill="#f0f0f0" font-size="14">Completed tasks keep their status.</text>
+<text class="ht" x="1130" y="146">DocBridge Storage</text>
+<rect class="sto" x="1285" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="1380" y="146">Azure Blob</text>
+<text class="l" x="64" y="793" style="text-anchor:start;font-weight:600">alt · the user submitted the job</text>
+<line x1="50" y1="921" x2="1460" y2="921" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="64" y="941" style="text-anchor:start;font-weight:600">else · the user did not submit the job</text>
+<rect x="50" y="773" width="1410" height="290" rx="8" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<rect class="note" x="10" y="205" width="240" height="28" rx="8"/>
+<text class="nt" x="130" y="223">The user is logged in (see US-1)</text>
+<path class="m" d="M130,281 H380"/>
+<text class="l" x="255" y="271">① Opens a job</text>
+<path class="m" d="M380,335 H630"/>
+<text class="l" x="505" y="325">Request the job</text>
+<path class="m" d="M630,389 H880"/>
+<text class="l" x="755" y="379">Verify the JWT, forward the request</text>
+<path class="md" d="M880,443 H380"/>
+<text class="l" x="630" y="433">Job with its files</text>
+<path class="md" d="M380,497 H130"/>
+<text class="l" x="255" y="487">The user sees the files of the job</text>
+<path class="m" d="M130,551 H380"/>
+<text class="l" x="255" y="541">② Deletes a file</text>
+<path class="m" d="M380,605 H630"/>
+<text class="l" x="505" y="595">Request to delete the file</text>
+<path class="m" d="M630,659 H880"/>
+<text class="l" x="755" y="649">Verify the JWT, forward the request</text>
+<path class="m" d="M880,713 H1130"/>
+<text class="l" x="1005" y="703">③ Checks that the user submitted the job</text>
+<path class="m" d="M880,837 H1380"/>
+<text class="l" x="1130" y="827">④ Delete the file</text>
+<path class="m" d="M880,891 H1130"/>
+<text class="l" x="1005" y="865">Remove the file records.</text>
+<text class="l" x="1005" y="881">Unfinished tasks fail: "file deleted"</text>
+<path class="md" d="M880,985 H380"/>
+<text class="l" x="630" y="975">Rejected: only the user who submitted the job can delete its files</text>
+<path class="md" d="M380,1039 H130"/>
+<text class="l" x="255" y="1029">The user sees that the file was not deleted</text>
+<rect x="40" y="1109" width="1430" height="80" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="60" y="1137" fill="#7fe0b0" font-size="14" font-weight="700">Rules</text>
+<text x="60" y="1163" fill="#f0f0f0" font-size="14">Only the user who submitted a job can delete its files.</text>
+<text x="60" y="1183" fill="#f0f0f0" font-size="14">Completed tasks keep their status.</text>
 </svg>
