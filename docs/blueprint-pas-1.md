@@ -4,7 +4,7 @@
 |---|---|
 | Document Type | Blueprint |
 | Status | Draft |
-| Last Updated | 05.12.2026 |
+| Last Updated | 09.12.2026 |
 
 ### Change Log
 
@@ -12,6 +12,7 @@
 |---|---|---|---|
 | 1 | Initial Draft | 02.12.2026 | Artyom |
 | 2 | Updated Diagrams and  Added User Stories | 05.12.2026 | Artyom |
+| 3 | Updated ADR's and Blueprint schema| 09.12.2026 | Artyom |
 
 ---
 
@@ -213,24 +214,24 @@ DocBridge is done when:
 
 | Component | Responsibility |
 |---|---|
-| Client (SPA) | Web app: shows the user's accessible destinations, maps files to them, calculates a checksum for each file, submits the job, uploads files straight to Blob Storage with the pre-signed URLs returned on submit, and shows statuses |
-| Azure CDN | Serves the static SPA files to the client; updated after CI/CD |
-| Gateway | Single public entry point for all API requests from the client |
-| Web Socket API | Pushes job and task status changes to the client in real time |
-| Azure Load Balancer | Internal load balancer; routes API traffic from the Gateway to the right service |
-| Auth Service | Handles sign-up and login, stores credentials, issues JWTs |
-| DMS Service | The client's document platform (teams, binders, folders), separated by region; DocBridge reads destinations from it and delivers files into it through its API; sends DocBridge a delete request when a document is deleted |
-| DocBridge API | Accepts a submission, checks access, file type, and size, puts the job on the Jobs queue, and returns pre-signed upload URLs for its files; serves job statuses, history, and file downloads, and deletes a file everywhere, on a user's request (staged files) or on a delete request from the DMS Service (delivered documents) |
-| Storages (Auth, DMS, DocBridge) | Each service owns its own storage; no cross-service joins — other services' data is read only through their APIs. DocBridge storage holds jobs and tasks |
-| Azure Blob | Keeps uploaded files encrypted at rest until delivery is done; accepts files directly from the client; raises an event on the Upload event queue after a successful upload |
-| Upload event queue (Azure Service Bus) | Holds events about completed file uploads until the Implementator Function picks them up |
-| Implementator Azure Function (Imp. AF) | Triggered by an upload event; verifies the uploaded file's checksum, marks the file as verified in DocBridge storage, and puts the tasks of that file on the Tasks queue |
-| Jobs queue (Azure Service Bus) | Holds submitted jobs until the Creator Function picks them up |
-| Creator Azure Function (Creator AF) | Reads a job and creates its tasks (one per file–destination pair) in DocBridge storage with the status "awaiting upload"; puts a task on the Tasks queue only if its file is already verified |
-| Tasks queue (Azure Service Bus) | Holds tasks so each one is processed independently of the others |
-| Delivery Azure Function (Delivery AF) | Fetches one file from Blob, verifies its checksum, delivers it to one destination, updates the task in DocBridge storage, and pushes the status to the Web Socket API |
-| Timer Azure Function (Timer AF) | Runs on a schedule; fails the tasks of files that did not arrive before the upload deadline, with the reason "file was not uploaded" |
-| Dead-letter queues (Upload event / Tasks / Jobs) | Receive messages that failed after 3 attempts, so every failure gets a final status and a reason |
+| Client (SPA) | Web app: shows the user's accessible destinations, maps files to them, calculates a SHA-256 checksum for each file in the browser, submits the job, then uploads each file straight to Azure Blob (staging), using the pre-signed URLs from the submission response. Shows statuses in real time and downloads files through short-lived URLs |
+| Azure Static Web Apps | Serves the SPA's static files from its own origin, with a Content Security Policy, separately from the staged documents. Replaces the Azure CDN of earlier versions |
+| API Management (Gateway) | Single public entry point for API requests. Validates the JWT on every route except sign-up and login, applies rate limits (per IP on sign-up and login, per user elsewhere) and CORS, and forwards requests to the services |
+| Azure Container Apps | Hosts Auth Service and DocBridge API, at least 2 replicas each, in a private network that accepts traffic only from the Gateway. Its built-in ingress balances requests between replicas and replaces the Azure Load Balancer of earlier versions |
+| Azure SignalR Service | Holds the clients' WebSocket connections and pushes job and task status changes to them; replaces the Web Socket API of earlier versions. Delivery AF publishes the statuses of deliveries. The other components that change a task status (Creator AF, Imp. AF, Timer AF, Dead-letter AF, DocBridge API on deletion) publish them the same way. The client negotiates through DocBridge API, which adds the connection only to the groups of jobs the user may see |
+| Auth Service | Handles sign-up, where the user links their DMS account once, and login. Stores credentials, issues JWTs that carry the DMS user ID, and publishes the signing keys the Gateway validates with. Issues the DMS Service a client-credentials token for the delete route |
+| DocBridge API | Accepts a submission: checks in the DMS that the user may upload to every destination, checks file type and size, stores the job as one record, sends its ID to the Jobs queue and returns the upload URLs. Issues a fresh upload URL on request. Serves job statuses and history, the SignalR negotiate and subscribe routes, and download URLs after a per-file access check. Accepts deletions from the submitter and from the DMS Service |
+| DMS Service | The document platform (teams, binders, folders), one of the services in the private network, separated by region (DMS US, DMS EU), each with its own storage. It is the only source of permissions. DocBridge reads destinations and checks access through its API and delivers files into it on behalf of the linked user, with its own service credential. The DMS sends DocBridge a delete request when a delivered document is deleted |
+| Databases (Auth DB, DocBridge DB) | Azure Database for PostgreSQL Flexible Server, one database per service, reached through each service's Managed Identity; no cross-service joins, other services' data is read only through their APIs. DocBridge DB holds jobs, files, tasks, integrity records and the list of DocBridge-enabled teams. The DMS keeps its own storage |
+| Jobs queue (Service Bus) | Holds job IDs until Creator AF picks them up |
+| Creator Azure Function (Creator AF) | Reads a job and, under the job row lock, creates its tasks (one per file–destination pair) with the status "awaiting upload". Tasks whose file is already verified become "pending" and are sent to the Tasks queue after the commit |
+| Azure Blob (staging) | Keeps uploaded files, encrypted with a customer-managed key, until 30 days after the job completes. Accepts files directly from the client through narrow user delegation SAS URLs and raises a BlobCreated event through Event Grid |
+| Upload event queue (Service Bus) | Receives BlobCreated events from Event Grid and holds them until Imp. AF picks them up |
+| Implementator Azure Function (Imp. AF) | Triggered by an upload event. Checks the file's size, its type by content and its SHA-256 against the submission, and records the blob's ETag. Then, under the job row lock, marks the file as verified and moves its awaiting tasks to "pending", sending them to the Tasks queue after the commit. A mismatch fails the file's tasks with a reason; a blob that arrives after the deadline or for a deleted file is deleted |
+| Tasks queue (Service Bus) | Holds task IDs so each delivery is processed independently; also carries the delayed messages of scheduled retries |
+| Delivery Azure Function (Delivery AF) | Claims one task (pending → in-progress), reads the file from staging with If-Match on the recorded ETag, verifies its checksum, delivers it to the DMS of the destination's region (US or EU) and records the result and the DMS document ID. Retries transient failures with backoff and fails permanent ones at once. When a file is deleted, removes its delivered copies from the DMS. Its concurrency is capped to protect the DMS API |
+| Timer Azure Function (Timer AF) | Runs every 5 minutes and has three duties: fails the tasks of files that did not arrive before the upload deadline, with the reason "file was not uploaded"; re-sends jobs and tasks that were stored but never queued; deletes staged files 30 days after their job completed |
+| Dead-letter queues and Dead-letter AF | Every queue (Jobs, Upload event, Tasks) has a dead-letter queue. A delivery is tried once and retried 3 times (4 attempts in total) before it fails with a reason. Service Bus dead-letters a message only after 10 deliveries, which catches crashes and poison messages. Dead-letter AF reads every dead-letter queue and writes a final status with a reason, so no failure is silent; an alert fires when any dead-letter queue is not empty |
 
 ## 6. User Flow
 
@@ -303,14 +304,39 @@ Only the user who submitted a job can delete its files. A deleted file is remove
 
 ## 7. Decisions with Architectural Impact
 
-> Working list. Each item will become an ADR and be moved here.
+Every decision is recorded as an ADR in [docs/ADR](./ADR/README.md), with the alternatives that were weighed. The table gives the outcome in one line; the ADR is the source of truth.
 
-| # | Decision | Status |
+| ADR | Decision | Status |
 |---|---|---|
-| 1 | DocBridge API returns pre-signed upload URLs (SAS) in the response to a submission, after checking access, file type (PDF, DOCX, XLSX, PNG, JPG), and size (≤ 1 GB); the client then uploads straight to Blob | Decided |
-| 2 | Creator AF creates tasks with the status "awaiting upload". A task is put on the Tasks queue as soon as both the task and its verified file exist: Imp. AF does it when a file is verified, Creator AF does it if the file is already verified | Decided |
-| 3 | The user who submitted a job can delete its files at any time, whether a file is still in staging or already delivered. A staged file is deleted through a separate DocBridge API route; for a delivered document the request goes from the DMS Service to DocBridge API. Either way DocBridge removes the file everywhere. A task still in flight is marked failed with the reason "file deleted" | Decided |
-| 4 | Upload deadline: a Timer AF fails the tasks of files that did not arrive in time, with a reason. The deadline value is to be defined | Decided (value open) |
-| 5 | Submit-first flow (attach → map → submit → upload): the browser calculates checksums before submit, the API acknowledges the submission in < 500 ms (p99), and the files are uploaded afterwards with per-file progress | Decided |
+| [ADR-001](./ADR/ADR-001-microservice-architecture.md) | Microservices (Auth Service, DocBridge API, workers) instead of a single application | Proposed |
+| [ADR-002](./ADR/ADR-002-cloud-platform.md) | Azure, because the client's DMS already runs on .NET and DocBridge stays on the same stack | Proposed |
+| [ADR-003](./ADR/ADR-003-worker-compute.md) | Workers run on Azure Functions, Flex Consumption plan | Proposed |
+| [ADR-004](./ADR/ADR-004-http-services-hosting.md) | HTTP services run on Azure Container Apps, at least 2 replicas; its ingress replaces the Azure Load Balancer | Proposed |
+| [ADR-005](./ADR/ADR-005-api-gateway.md) | API Management as the Gateway: JWT validation, rate limits, CORS | Proposed |
+| [ADR-006](./ADR/ADR-006-service-storage.md) | Azure Database for PostgreSQL Flexible Server, one database per service | Proposed |
+| [ADR-007](./ADR/ADR-007-asynchronous-delivery.md) | Two-stage queue: one Jobs message per submission, then one Tasks message per delivery; messages carry IDs only; every worker is idempotent | Proposed |
+| [ADR-008](./ADR/ADR-008-direct-upload-submit-first.md) | Submit first, then upload straight to staging with user delegation SAS URLs returned in the submission response, after checks of access, file type (PDF, DOCX, XLSX, PNG, JPG) and size (≤ 1 GB); the submission is acknowledged in < 500 ms (p99) | Proposed |
+| [ADR-009](./ADR/ADR-009-task-lifecycle.md) | Tasks start as "awaiting upload"; Creator AF and Imp. AF lock the job row, so whichever runs second moves the task to "pending"; the aggregate job status is derived from the tasks | Proposed |
+| [ADR-010](./ADR/ADR-010-file-integrity.md) | SHA-256 is calculated in the browser, verified by Imp. AF and again at delivery; the blob is read with If-Match on its ETag; the result is recorded per task | Proposed |
+| [ADR-011](./ADR/ADR-011-scheduled-work.md) | One Timer AF every 5 minutes: upload deadline (proposed 24 h, counted from submission), re-queueing, staging retention of 30 days after job completion | Proposed (deadline value open) |
+| [ADR-012](./ADR/ADR-012-file-deletion.md) | Deletion marks the file deleted and fails its unfinished tasks with "file deleted", then removes every copy through a Removals queue; the submitter deletes through DocBridge API, the DMS Service through its own route with a service token | Proposed |
+| [ADR-013](./ADR/ADR-013-real-time-status.md) | Real-time statuses through Azure SignalR Service in serverless mode, one group per job | Proposed |
+| [ADR-014](./ADR/ADR-014-retry-and-dead-letter.md) | 1 attempt + 3 retries with backoff (1, 5, 15 min) for transient errors, immediate failure for permanent ones, and a Dead-letter AF that gives every dead-lettered message a final status | Proposed |
+| [ADR-015](./ADR/ADR-015-direct-download.md) | Downloads through a read SAS valid for 5 minutes, issued after a per-file access check; 404 otherwise; every issued URL is logged | Proposed |
+| [ADR-016](./ADR/ADR-016-dms-identity.md) | The DMS account is linked at sign-up; DocBridge calls the DMS with its own service credential on behalf of the linked user | Proposed |
+| [ADR-017](./ADR/ADR-017-regions-and-data-residency.md) | A data plane per DMS region (US, EU) and a central control plane; file bytes never leave their region | Proposed |
+| [ADR-018](./ADR/ADR-018-encryption-at-rest.md) | Customer-managed keys in Key Vault for staging and PostgreSQL | Proposed |
+| [ADR-019](./ADR/ADR-019-spa-hosting.md) | The SPA is hosted on Azure Static Web Apps, separate from staging | Proposed |
+| [ADR-020](./ADR/ADR-020-infrastructure-as-code-and-ci-cd.md) | Bicep and GitHub Actions with OIDC; dev and prod environments, prod deployments need approval | Proposed |
+
+### To confirm with the client
+
+Some decisions rest on assumptions that only the client can confirm:
+
+- **DMS "act on behalf of a user" (ADR-016).** The DMS API accepts calls from a trusted service that name the user to act for. If it does not, DocBridge has to store delegated user tokens.
+- **Data residency (ADR-017).** Documents must stay in their DMS region, and file names may be stored centrally. If residency is not required, a single region is enough.
+- **Deletion from the DMS (ADR-012).** When someone other than the submitter deletes a delivered document in the DMS, only that copy is removed, not the file everywhere.
+- **Download access (ADR-015).** A user may download a file if they have access to at least one of its destinations. This is narrower than JS-7 and US-4, which allow any member of the submitter's team.
+- **Upload deadline (ADR-011).** Proposed value: 24 hours from submission.
 
 ## 8. Releases

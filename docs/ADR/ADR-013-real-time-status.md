@@ -69,7 +69,7 @@ Specifics of the decision:
 
 - **Connection.** The client calls a negotiate route on DocBridge API through the Gateway, with its JWT. The API returns the SignalR Service URL and an access token bound to the user ID. The WebSocket then connects straight to SignalR Service, not through API Management.
 - **Groups per job.** The client asks DocBridge API to subscribe to the jobs it shows. The API checks the same access rule as for reading the job (JS-6) and adds the connection to the group of each allowed job. A user without access is never added, so updates never leak to them.
-- **Publishers.** Every component that changes a task status publishes it to the job's group after its database commit: Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF (ADR-014), and DocBridge API when a file is deleted (ADR-012). Blueprint §5 names only Delivery AF; the others change statuses too (ADR-009).
+- **Publishers.** Every component that changes a task status publishes it to the job's group after its database commit: Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF (ADR-014), and DocBridge API when a file is deleted (ADR-012). All of them change statuses (ADR-009), not only Delivery AF as earlier versions of Blueprint §5 showed.
 - **Content.** A message carries the task ID, the new status and the failure reason, never file contents. The client recalculates the aggregate job status from the tasks (ADR-009).
 - **Best effort.** The database is the source of truth. A message lost during a disconnect does not matter: after every connect or reconnect, the client reloads the job's state from DocBridge API.
 

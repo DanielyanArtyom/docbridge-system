@@ -63,7 +63,7 @@ Backoff spreads retries over time, so they survive short outages that immediate 
 
 Specifics of the decision:
 
-- **Count.** One first attempt plus 3 retries, 4 attempts in total, before a task fails with "retries exhausted: <last reason>". This meets "retried at least 3 times" (§3). Blueprint §5 says "after 3 attempts" and must be aligned with this.
+- **Count.** One first attempt plus 3 retries, 4 attempts in total, before a task fails with "retries exhausted: <last reason>". This meets "retried at least 3 times" (§3). Blueprint §5 (version 3) uses the same wording.
 - **Classification.**
 
 | Kind | Examples | Action |
