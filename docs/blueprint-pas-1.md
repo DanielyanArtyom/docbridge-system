@@ -13,6 +13,7 @@
 | 1 | Initial Draft | 02.12.2026 | Artyom |
 | 2 | Updated Diagrams and  Added User Stories | 05.12.2026 | Artyom |
 | 3 | Updated ADR's and Blueprint schema| 09.12.2026 | Artyom |
+| 4 | Added Releases (§8) with totals from the TDD | 09.12.2026 | Artyom |
 
 ---
 
@@ -340,3 +341,10 @@ Some decisions rest on assumptions that only the client can confirm:
 - **Upload deadline (ADR-011).** Proposed value: 24 hours from submission.
 
 ## 8. Releases
+
+The step-by-step breakdown, estimates and technical design live in the [Technical Design Document](./TDD-PAS-001.md). Estimates are in working days for one full-stack engineer, without contingency. The TDD also records where Release 1 differs from this Blueprint (TDD §1): DocBridge builds its own DMS Service and Auth Service, Release 1 runs in one region, and sign-up links the DMS account by email without verification.
+
+| Release | Scope | Estimate |
+|---|---|---|
+| Release 1: Core | User registration, login and token-based sessions; destination browsing filtered by real team membership; multi-file selection with direct-to-staging upload and per-file progress; file-to-destination mapping and one-action batch submission with instant acknowledgement; asynchronous, independent per-task delivery with automatic retries; job and task status tracking down to individual failure reasons; team-scoped file download directly from staging; file deletion (US-5); encrypted staging with 30-day post-completion retention. Auth Service and the DMS Service (with an admin UI) are built in this release; nothing is external | 91.5 days |
+| Release 2 | Multi-region routing per destination; job cancellation; re-run of failed tasks in one action; richer delivery reporting (per-destination summaries, export); edge throttling per client organization; structured logging with correlation IDs across all services; advanced per-binder role-based access control; E2E and load tests | ~44 days (rough) |
