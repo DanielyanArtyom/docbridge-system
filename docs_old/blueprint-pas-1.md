@@ -4,7 +4,7 @@
 |---|---|
 | Document Type | Blueprint |
 | Status | Draft |
-| Last Updated | 09.12.2026 |
+| Last Updated | 26.12.2026 |
 
 ### Change Log
 
@@ -14,6 +14,7 @@
 | 2 | Updated Diagrams and  Added User Stories | 05.12.2026 | Artyom |
 | 3 | Updated ADR's and Blueprint schema| 09.12.2026 | Artyom |
 | 4 | Added Releases (§8) with totals from the TDD | 09.12.2026 | Artyom |
+| 5 | Service boundaries: users live in Auth Service and are created by an administrator with their teams, access by team membership, destinations read from the DMS Service through the Gateway, download rule per file | 26.12.2026 | Artyom |
 
 ---
 
@@ -95,10 +96,10 @@ A user only sees and acts on the parts of this hierarchy they are authorized to 
 
 - No integrated systems, whole components will be created in our own way
 - Possible staging a file, to be able add or remove destinations later on
-- There is no user without any team. He should be assigned in a sign up stage
-- User may have an access to a binder, so he could read or upload in the document. Depends on his permission list
+- There is no user without any team. An administrator creates the user and assigns the teams at the same time; there is no public sign-up
+- Access is decided by team membership only: a member of a team can read and upload in all its binders. There are no roles and no permissions per binder in Release 1
 - Each worker works independtly, without blocking or affecting to others
-- User can download only his teams files
+- User can download only his teams files: a file belongs to a team if it was sent to that team, even if it was also sent to others
 
 ## 3. Definition of Done
 
@@ -185,7 +186,7 @@ DocBridge is done when:
 
 **Acceptance criteria:**
 - Users can see both active and past jobs (FR3)
-- A user sees every job whose destinations are in binders they have access to, including jobs submitted by teammates, since binder content is shared within the team (FR3, FR7, FR8)
+- A user sees the jobs they submitted and every job with at least one destination in their teams, including jobs submitted by teammates, since binder content is shared within the team (FR3, FR7, FR8)
 - A past job shows the final status of every delivery and the reason for each failure (FR5, FR6)
 
 ### JS-7: Get a file my teammate submitted
@@ -193,8 +194,8 @@ DocBridge is done when:
 **When** I need a teammate's file and they are not available, **I want to** download it myself, **so I can** keep working.
 
 **Acceptance criteria:**
-- Any member of the submitter's team can download files from that job (FR7, FR8)
-- Users outside the team receive 404, so the file's existence is not revealed (FR7, NFR Security)
+- A user can download a file if they are a member of at least one team the file was sent to, even if it was also sent to other teams (FR7, FR8)
+- Users who are in none of the file's teams receive 404, so the file's existence is not revealed (FR7, NFR Security)
 - The download goes directly from storage, not through the application servers (FR8)
 - Files remain available for 30 days after the job completes, then are deleted by lifecycle policy (NFR Security)
 
@@ -217,13 +218,13 @@ DocBridge is done when:
 |---|---|
 | Client (SPA) | Web app: shows the user's accessible destinations, maps files to them, calculates a SHA-256 checksum for each file in the browser, submits the job, then uploads each file straight to Azure Blob (staging), using the pre-signed URLs from the submission response. Shows statuses in real time and downloads files through short-lived URLs |
 | Azure Static Web Apps | Serves the SPA's static files from its own origin, with a Content Security Policy, separately from the staged documents. Replaces the Azure CDN of earlier versions |
-| API Management (Gateway) | Single public entry point for API requests. Validates the JWT on every route except sign-up and login, applies rate limits (per IP on sign-up and login, per user elsewhere) and CORS, and forwards requests to the services |
-| Azure Container Apps | Hosts Auth Service and DocBridge API, at least 2 replicas each, in a private network that accepts traffic only from the Gateway. Its built-in ingress balances requests between replicas and replaces the Azure Load Balancer of earlier versions |
+| API Management (Gateway) | Single public entry point for API requests. Validates the JWT on every route except login, token refresh and the public signing keys, applies rate limits (per IP on login, per user elsewhere) and CORS, and forwards requests to the services |
+| Azure Container Apps | Hosts Auth Service, DocBridge API and the DMS Service, at least 2 replicas each, in a private network. Requests from outside come only through the Gateway. Its built-in ingress balances requests between replicas and replaces the Azure Load Balancer of earlier versions |
 | Azure SignalR Service | Holds the clients' WebSocket connections and pushes job and task status changes to them; replaces the Web Socket API of earlier versions. Delivery AF publishes the statuses of deliveries. The other components that change a task status (Creator AF, Imp. AF, Timer AF, Dead-letter AF, DocBridge API on deletion) publish them the same way. The client negotiates through DocBridge API, which adds the connection only to the groups of jobs the user may see |
-| Auth Service | Handles sign-up, where the user links their DMS account once, and login. Stores credentials, issues JWTs that carry the DMS user ID, and publishes the signing keys the Gateway validates with. Issues the DMS Service a client-credentials token for the delete route |
+| Auth Service | The only component that handles passwords, and the only place where users exist. Lets an administrator create users with their teams, handles login and password changes, stores credentials, issues JWTs with the user ID, and publishes the signing keys the Gateway validates with. Issues client-credentials tokens with narrow scopes to services that work without a user (Delivery AF, the DMS Service, Auth Service itself) |
 | DocBridge API | Accepts a submission: checks in the DMS that the user may upload to every destination, checks file type and size, stores the job as one record, sends its ID to the Jobs queue and returns the upload URLs. Issues a fresh upload URL on request. Serves job statuses and history, the SignalR negotiate and subscribe routes, and download URLs after a per-file access check. Accepts deletions from the submitter and from the DMS Service |
-| DMS Service | The document platform (teams, binders, folders), one of the services in the private network, separated by region (DMS US, DMS EU), each with its own storage. It is the only source of permissions. DocBridge reads destinations and checks access through its API and delivers files into it on behalf of the linked user, with its own service credential. The DMS sends DocBridge a delete request when a delivered document is deleted |
-| Databases (Auth DB, DocBridge DB) | Azure Database for PostgreSQL Flexible Server, one database per service, reached through each service's Managed Identity; no cross-service joins, other services' data is read only through their APIs. DocBridge DB holds jobs, files, tasks, integrity records and the list of DocBridge-enabled teams. The DMS keeps its own storage |
+| DMS Service | The document platform (teams, binders, folders), one of the services in the private network, separated by region (DMS US, DMS EU), each with its own storage. It is the only source of permissions: it holds the members of each team and whether DocBridge is enabled for it. The client reads teams, binders and folders from it through the Gateway; DocBridge API checks access through its API with the user's JWT, and Delivery AF delivers files into it on behalf of the submitter with a service credential. The DMS sends DocBridge a delete request when a delivered document is deleted |
+| Databases (Auth DB, DocBridge DB) | Azure Database for PostgreSQL Flexible Server, one database per service, reached through each service's Managed Identity; no cross-service joins, other services' data is read only through their APIs. Auth DB holds users, their credentials and sessions. DocBridge DB holds jobs, files, tasks and integrity records. The DMS keeps its own storage with teams, membership, binders, folders and documents. Outside Auth DB a user is only an ID |
 | Jobs queue (Service Bus) | Holds job IDs until Creator AF picks them up |
 | Creator Azure Function (Creator AF) | Reads a job and, under the job row lock, creates its tasks (one per file–destination pair) with the status "awaiting upload". Tasks whose file is already verified become "pending" and are sent to the Tasks queue after the commit |
 | Azure Blob (staging) | Keeps uploaded files, encrypted with a customer-managed key, until 30 days after the job completes. Accepts files directly from the client through narrow user delegation SAS URLs and raises a BlobCreated event through Event Grid |
@@ -241,8 +242,8 @@ DocBridge is done when:
 **Flow**
 1. The user logs in. Auth Service issues a JWT, which the client sends with every request.
 2. The user starts a new batch.
-3. The client requests the user's teams from DocBridge API. Only teams with DocBridge enabled are returned.
-4. The user expands a team. Its binders and folders load on demand, and only those the user may access are shown.
+3. The client requests the user's teams from the DMS Service through the Gateway. Only teams with DocBridge enabled are returned.
+4. The user expands a team, a binder or a folder. Each level loads on demand from the DMS Service, which checks at every level that the user is a member of the team.
 
 **Expected outcome**
 The user sees only the destinations they may access, in under 1 second for up to 50 teams. The user cannot select any other destination. A direct API request to such a destination, or a request without a valid JWT, is rejected.
@@ -284,10 +285,10 @@ The user can see at a glance whether every file reached every destination. For e
 **Flow**
 1. The user opens a job of their team.
 2. The user selects a file and requests a download.
-3. The system checks that the user is a member of the team and provides the file.
+3. The system checks that the user is a member of at least one team the file was sent to, and provides the file.
 
 **Expected outcome**
-Any member of the team can download a file submitted by a teammate. Users outside the team cannot.
+Any member of a team the file was sent to can download it, including a file submitted by a teammate. Users outside these teams cannot.
 
 ![US-4 flow](./diagrams/us-4-retrieve-a-file.svg)
 
@@ -323,8 +324,8 @@ Every decision is recorded as an ADR in [docs/ADR](./ADR/README.md), with the al
 | [ADR-012](./ADR/ADR-012-file-deletion.md) | Deletion marks the file deleted and fails its unfinished tasks with "file deleted", then removes every copy through a Removals queue; the submitter deletes through DocBridge API, the DMS Service through its own route with a service token | Proposed |
 | [ADR-013](./ADR/ADR-013-real-time-status.md) | Real-time statuses through Azure SignalR Service in serverless mode, one group per job | Proposed |
 | [ADR-014](./ADR/ADR-014-retry-and-dead-letter.md) | 1 attempt + 3 retries with backoff (1, 5, 15 min) for transient errors, immediate failure for permanent ones, and a Dead-letter AF that gives every dead-lettered message a final status | Proposed |
-| [ADR-015](./ADR/ADR-015-direct-download.md) | Downloads through a read SAS valid for 5 minutes, issued after a per-file access check; 404 otherwise; every issued URL is logged | Proposed |
-| [ADR-016](./ADR/ADR-016-dms-identity.md) | The DMS account is linked at sign-up; DocBridge calls the DMS with its own service credential on behalf of the linked user | Proposed |
+| [ADR-015](./ADR/ADR-015-direct-download.md) | Downloads through a read SAS valid for 120 seconds, issued after a per-file access check; 404 otherwise; every issued URL is logged | Proposed |
+| [ADR-016](./ADR/ADR-016-dms-identity.md) | Users live only in Auth Service; the DMS owns membership and the DocBridge flag and stores only user IDs; DocBridge API forwards the user's JWT, workers use a scoped service credential on behalf of the submitter | Proposed |
 | [ADR-017](./ADR/ADR-017-regions-and-data-residency.md) | A data plane per DMS region (US, EU) and a central control plane; file bytes never leave their region | Proposed |
 | [ADR-018](./ADR/ADR-018-encryption-at-rest.md) | Customer-managed keys in Key Vault for staging and PostgreSQL | Proposed |
 | [ADR-019](./ADR/ADR-019-spa-hosting.md) | The SPA is hosted on Azure Static Web Apps, separate from staging | Proposed |
@@ -334,17 +335,15 @@ Every decision is recorded as an ADR in [docs/ADR](./ADR/README.md), with the al
 
 Some decisions rest on assumptions that only the client can confirm:
 
-- **DMS "act on behalf of a user" (ADR-016).** The DMS API accepts calls from a trusted service that name the user to act for. If it does not, DocBridge has to store delegated user tokens.
 - **Data residency (ADR-017).** Documents must stay in their DMS region, and file names may be stored centrally. If residency is not required, a single region is enough.
 - **Deletion from the DMS (ADR-012).** When someone other than the submitter deletes a delivered document in the DMS, only that copy is removed, not the file everywhere.
-- **Download access (ADR-015).** A user may download a file if they have access to at least one of its destinations. This is narrower than JS-7 and US-4, which allow any member of the submitter's team.
 - **Upload deadline (ADR-011).** Proposed value: 24 hours from submission.
 
 ## 8. Releases
 
-The step-by-step breakdown, estimates and technical design live in the [Technical Design Document](./TDD-PAS-001.md). Estimates are in working days for one full-stack engineer, without contingency. The TDD also records where Release 1 differs from this Blueprint (TDD §1): DocBridge builds its own DMS Service and Auth Service, Release 1 runs in one region, and sign-up links the DMS account by email without verification.
+The step-by-step breakdown, estimates and technical design live in the [Technical Design Document](./TDD-PAS-001.md). Estimates are in working days for one full-stack engineer, without contingency. The TDD also records where Release 1 differs from this Blueprint (TDD §1): DocBridge builds its own DMS Service and Auth Service, and Release 1 runs in one region.
 
 | Release | Scope | Estimate |
 |---|---|---|
-| Release 1: Core | User registration, login and token-based sessions; destination browsing filtered by real team membership; multi-file selection with direct-to-staging upload and per-file progress; file-to-destination mapping and one-action batch submission with instant acknowledgement; asynchronous, independent per-task delivery with automatic retries; job and task status tracking down to individual failure reasons; team-scoped file download directly from staging; file deletion (US-5); encrypted staging with 30-day post-completion retention. Auth Service and the DMS Service (with an admin UI) are built in this release; nothing is external | 91.5 days |
+| Release 1: Core | User creation by an administrator, login and token-based sessions; destination browsing filtered by real team membership; multi-file selection with direct-to-staging upload and per-file progress; file-to-destination mapping and one-action batch submission with instant acknowledgement; asynchronous, independent per-task delivery with automatic retries; job and task status tracking down to individual failure reasons; team-scoped file download directly from staging; file deletion (US-5); encrypted staging with 30-day post-completion retention. Auth Service and the DMS Service (with an admin UI) are built in this release; nothing is external | 90.5 days |
 | Release 2 | Multi-region routing per destination; job cancellation; re-run of failed tasks in one action; richer delivery reporting (per-destination summaries, export); edge throttling per client organization; structured logging with correlation IDs across all services; advanced per-binder role-based access control; E2E and load tests | ~44 days (rough) |

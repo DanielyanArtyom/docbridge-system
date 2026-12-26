@@ -67,12 +67,13 @@
   <path class="e" d="M686,261 H1615 V407"/>
   <path class="e" d="M968,261 V407"/>
   <path class="e" d="M1281,261 V407"/>
+  <text class="l m" x="1281" y="330">destinations, admin UI</text>
   <circle cx="968" cy="261" r="3.5" fill="#e8e8e8"/>
   <circle cx="1281" cy="261" r="3.5" fill="#e8e8e8"/>
 
-  <!-- DocBridge API -> DMS: destinations -->
+  <!-- DocBridge API -> DMS: check access -->
   <path class="e" d="M1507,430 H1389"/>
-  <text class="l m" x="1448" y="423">destinations</text>
+  <text class="l m" x="1448" y="423">check access</text>
   <!-- DMS -> DocBridge API: delete file -->
   <path class="e" d="M1389,462 H1507"/>
   <text class="l m" x="1448" y="480">delete file</text>

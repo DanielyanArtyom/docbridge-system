@@ -7,19 +7,20 @@
 | Blueprint | [PAS-001 - DocBridge Blueprint](./blueprint-pas-1.md) |
 | Decisions | [Architecture Decision Records](./ADR/README.md) (ADR-001 to ADR-020) |
 | Collaborators | Artyom Danielyan |
-| Last Updated | 09.12.2026 |
+| Last Updated | 26.12.2026 |
 
 ### Change Log
 
 | Version | Changes | Date | Author |
 |---|---|---|---|
 | 1 | Initial draft: Release 1 walkthroughs, data model, API contracts, non-happy-path sections, Release 2 outline | 09.12.2026 | Artyom |
+| 2 | Service boundaries: users live only in Auth Service and are created by an administrator with their teams; the DMS owns teams, membership and the DocBridge flag; access by team membership only; the browser reads destinations from the DMS through the Gateway; new jobs, files and DMS contracts | 26.12.2026 | Artyom |
 
 ---
 
 ## How to read this document
 
-The Blueprint defines what we build and why; this TDD defines how. Every step traces to a user story (US), a job story (JS) or an ADR in the Blueprint. A step or detail that is **not** in the Blueprint or the ADRs is marked **(new)**: it was decided during the TDD review on 09.12.2026, and the reason is given next to it.
+The Blueprint defines what we build and why; this TDD defines how. Every step traces to a user story (US), a job story (JS) or an ADR in the Blueprint. A step or detail that is **not** in the Blueprint or the ADRs is marked **(new)**: it was decided during the TDD reviews on 09.12.2026 and 26.12.2026, and the reason is given next to it.
 
 Estimates are in working days for **one full-stack engineer**. Each estimate includes the unit tests for that step and the integration tests for the parts it touches. The total is copied into [Blueprint §8 Releases](./blueprint-pas-1.md#8-releases); this document holds the breakdown.
 
@@ -27,15 +28,15 @@ Estimates are in working days for **one full-stack engineer**. Each estimate inc
 
 ## 1. Scope changes vs. the Blueprint
 
-The TDD review changed several assumptions of the Blueprint and the ADRs. The ADRs stay as they are (all are still Proposed); this table is the place where the differences are recorded.
+The TDD review changed several assumptions of the Blueprint and the ADRs. This table records the differences. The review of 26.12.2026 updated the Blueprint and the affected ADRs in place (all are still Proposed), so S2, S4 and S5 are no longer differences; their rows stay because the steps refer to them.
 
 | # | Blueprint / ADR says | Release 1 does | Why |
 |---|---|---|---|
 | S1 | The DMS is the client's existing platform; DocBridge only calls its API (Blueprint §2, §5, ADR-001, ADR-016) | **(new)** We build the DMS Service ourselves, as a separate .NET service with its own database and storage, plus an admin UI. Nothing in Release 1 is external | Decided at TDD review. The service boundaries of ADR-001 are kept: DocBridge reaches the DMS only through its API |
-| S2 | DMS account linked at sign-up through the DMS OAuth consent screen; fallback is a **verified** email match (ADR-016) | **(new)** Sign-up links the DMS account by email match **without email verification** | Decided at TDD review. Accepted risk, see §7.3 |
+| S2 | Users sign up themselves and link a DMS account (earlier ADR-016) | **Resolved 26.12.2026.** An administrator creates each user together with their teams and an initial password, which the user can change. There is no sign-up and no account linking: the DMS stores the Auth user ID | Blueprint §2, ADR-005 and ADR-016 updated |
 | S3 | A data plane per DMS region, US and EU (ADR-017) | **(new)** One region in Release 1. Code, schema and Bicep are region-aware (`region` column, regional modules); the second region ships in Release 2 | Residency is not confirmed by the client (Blueprint §7); one region halves the infrastructure of the first release |
-| S4 | "A user may have access to a binder to read or upload, depending on his permission list" (§2 Assumptions) | **(new)** A team member has one role per team: `viewer` (read) or `uploader` (read and upload). The role applies to every binder of the team. Per-binder permissions arrive in Release 2 | Keeps Release 1 small; per-binder RBAC is a Release 2 feature |
-| S5 | Download rule open: JS-7 / US-4 (any member of the submitter's team) vs. ADR-015 (access to at least one destination of the file) | ADR-015 rule: a user may download a file if they can read at least one of its destinations | Safer: a job may send different files to different teams. Still to confirm with the client |
+| S4 | Access to a binder depends on the user's permission list (earlier Blueprint §2) | **Resolved 26.12.2026.** Team membership is the entire authorization model of Release 1: a member reads and uploads in every binder of the team. No roles, no per-user overrides. Per-binder permissions arrive in Release 2 | Blueprint §2 updated |
+| S5 | Download rule: JS-7 / US-4 (any member of the submitter's team) vs. ADR-015 (per file) | **Resolved 26.12.2026.** ADR-015 rule: a user may download a file if they are a member of at least one team the file was sent to, even if it was also sent to other teams | Blueprint JS-7 and US-4 updated |
 | S6 | Upload deadline value open, proposed 24 h (ADR-011) | 24 h from submission, configurable (`Upload__DeadlineHours`). The upload SAS expires at deadline + 15 min | Decided at TDD review |
 | S7 | Integrity, E2E and load verification of every DoD item (§3) | **(new)** Release 1 ships with unit and integration tests only. E2E and load tests move to Release 2 | Decided at TDD review. Consequence: the performance items of the DoD are verified by production metrics during the pilot, not by a load test before it (see §7.4) |
 | S8 | Blueprint §8 Releases is empty | Release 1: Core and Release 2 as described here | Totals are copied back to the Blueprint |
@@ -63,14 +64,14 @@ The TDD review changed several assumptions of the Blueprint and the ADRs. The AD
 ```
 src/
   server/                          All .NET backend code (one solution: DocBridge.sln)
-    DocBridge.Api/                 ASP.NET Core controllers: destinations, jobs, files, realtime, admin, internal
+    DocBridge.Api/                 ASP.NET Core controllers: jobs, files, realtime, internal
     DocBridge.Functions/           Creator, Implementator, Delivery (+ removal handler), Timer, DeadLetter
     DocBridge.Core/                Domain: task state machine, validation, failure classification, aggregate status
     DocBridge.Data/                EF Core DbContext, migrations, SQL for locks and claims
-    DocBridge.DmsClient/           Typed HTTP client for the DMS Service (service token + X-On-Behalf-Of)
-    Auth.Service/                  Sign-up, login, refresh, client credentials, JWKS
+    DocBridge.DmsClient/           Typed HTTP client for the DMS Service (forwarded user JWT; service token for deliveries)
+    Auth.Service/                  Login, refresh, user administration, client credentials, JWKS
     Dms.Service/                   DMS service API, admin API, document-deleted outbox sender
-    Shared.Security/               JWT validation setup, role/claim constants
+    Shared.Security/               JWT validation setup, role/scope/claim constants
     tests/                         xUnit unit and integration test projects
   client/                          React SPA (Vite + TypeScript): the app and the /admin section
 infra/
@@ -90,18 +91,21 @@ All three databases use only standard PostgreSQL features (ADR-006). Timestamps 
 
 ### 3.1 Auth DB (Auth Service)
 
+The only place where users exist. `users` is authentication only: it proves who someone is. Whether a user can use DocBridge is derived from two facts in the DMS DB: `team_members` (is the user in this team) and `teams.docbridge_enabled` (is DocBridge turned on for this team). The other databases store only the user ID.
+
 ```sql
+CREATE EXTENSION IF NOT EXISTS citext;          -- ships with PostgreSQL; allow-listed on Flexible Server (step 2)
+
 CREATE TABLE users (
-    id              uuid PRIMARY KEY,
-    email           text NOT NULL,
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),   -- the only user ID in the system, `sub` in the JWT
+    email           citext UNIQUE NOT NULL,
     password_hash   text NOT NULL,              -- ASP.NET Core Identity PasswordHasher (PBKDF2)
-    dms_user_id     uuid NOT NULL,              -- ADR-016: linked DMS account, carried in the JWT
+    name            text NOT NULL,
     is_admin        boolean NOT NULL DEFAULT false,
     is_disabled     boolean NOT NULL DEFAULT false,
+    activated_at    timestamptz,                -- (new) null until the DMS has stored the user's teams (step 7)
     created_at      timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX ux_users_email ON users (lower(email));
-CREATE UNIQUE INDEX ux_users_dms_user ON users (dms_user_id);   -- a DMS account is linked at most once (§7.3)
 
 CREATE TABLE refresh_tokens (
     id              uuid PRIMARY KEY,
@@ -113,17 +117,20 @@ CREATE TABLE refresh_tokens (
     revoked_at      timestamptz
 );
 CREATE INDEX ix_refresh_tokens_family ON refresh_tokens (family_id);
+CREATE INDEX ix_refresh_tokens_user ON refresh_tokens (user_id);   -- revoke all sessions of a user
 
 CREATE TABLE service_clients (                  -- OAuth client-credentials clients (ADR-012, ADR-016)
-    client_id       text PRIMARY KEY,           -- 'docbridge-workers', 'docbridge-api', 'dms-service', 'auth-service'
-    secret_hash     text NOT NULL,
-    roles           text[] NOT NULL
+    id                  uuid PRIMARY KEY,
+    client_id           text UNIQUE NOT NULL,   -- 'delivery-worker', 'auth-service', 'dms-service'
+    client_secret_hash  text NOT NULL,
+    scopes              text[] NOT NULL,        -- e.g. ['documents:ingest', 'documents:delete']
+    created_at          timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE auth_audit (
     id              bigserial PRIMARY KEY,
     user_id         uuid,
-    event           text NOT NULL,              -- signup, login, login_failed, refresh_reuse, logout
+    event           text NOT NULL,              -- user_created, user_disabled, login, login_failed, password_changed, password_reset, refresh_reuse, logout
     ip              inet,
     at              timestamptz NOT NULL DEFAULT now()
 );
@@ -136,27 +143,26 @@ The API stores a submission as **one job row** (ADR-007); the file and task rows
 ```sql
 CREATE TYPE task_status AS ENUM ('awaiting_upload', 'pending', 'in_progress', 'completed', 'failed');
 
-CREATE TABLE enabled_teams (                    -- ADR-016: DocBridge-enabled teams, managed in /admin
-    team_id         uuid PRIMARY KEY,           -- DMS team ID
-    enabled_by      uuid NOT NULL,
-    enabled_at      timestamptz NOT NULL DEFAULT now()
-);
-
 CREATE TABLE jobs (
     id                      uuid PRIMARY KEY,
-    submitter_user_id       uuid NOT NULL,
-    submitter_dms_user_id   uuid NOT NULL,
-    submission              jsonb NOT NULL,     -- files (id, name, type, size, sha256), destinations, mapping
-    destination_binder_ids  uuid[] NOT NULL,    -- for the visibility query (JS-6)
+    submitter_user_id       uuid NOT NULL,      -- users.id of Auth Service
+    idempotency_key         text,               -- optional Idempotency-Key header of POST /jobs
+    submission              jsonb NOT NULL,     -- files (id, name, type, size, sha256), mappings, destinations with region and names
+    file_ids                uuid[] NOT NULL,    -- (new) finds the job of /files/{fileId} before its file row exists
+    destination_team_ids    uuid[] NOT NULL,    -- for the visibility query (JS-6)
+    task_count              int NOT NULL,       -- (new) number of file-destination pairs, known before Creator AF runs
     submitted_at            timestamptz NOT NULL DEFAULT now(),
     upload_deadline         timestamptz NOT NULL,  -- submitted_at + 24 h (S6)
     queued_at               timestamptz,        -- Jobs message sent (ADR-007)
     tasks_created_at        timestamptz,        -- Creator AF done (ADR-009)
     completed_at            timestamptz,        -- last task became final (ADR-011)
     failure_reason          text,               -- set by Dead-letter AF for a dead-lettered Jobs message
-    staging_purged_at       timestamptz         -- Timer AF deleted staged blobs (ADR-011)
+    staging_purged_at       timestamptz,        -- Timer AF deleted staged blobs (ADR-011)
+    CONSTRAINT ux_jobs_idempotency UNIQUE (submitter_user_id, idempotency_key)
 );
-CREATE INDEX ix_jobs_binders ON jobs USING gin (destination_binder_ids);
+CREATE INDEX ix_jobs_teams ON jobs USING gin (destination_team_ids);
+CREATE INDEX ix_jobs_files ON jobs USING gin (file_ids);
+CREATE INDEX ix_jobs_submitter ON jobs (submitter_user_id, submitted_at DESC);
 CREATE INDEX ix_jobs_unqueued ON jobs (submitted_at) WHERE queued_at IS NULL;
 CREATE INDEX ix_jobs_awaiting_deadline ON jobs (upload_deadline) WHERE completed_at IS NULL;
 CREATE INDEX ix_jobs_retention ON jobs (completed_at) WHERE staging_purged_at IS NULL;
@@ -185,8 +191,9 @@ CREATE TABLE tasks (
     job_id              uuid NOT NULL REFERENCES jobs(id),
     file_id             uuid NOT NULL REFERENCES files(id),
     destination_id      uuid NOT NULL,          -- DMS binder ID (root) or folder ID
+    team_id             uuid NOT NULL,          -- for the download rule (ADR-015)
     binder_id           uuid NOT NULL,
-    region              text NOT NULL,
+    region              text NOT NULL,          -- the team's region, returned by the DMS at submission
     status              task_status NOT NULL,
     attempts            int NOT NULL DEFAULT 0, -- ADR-014: 4 attempts in total
     last_error          text,
@@ -245,22 +252,21 @@ GROUP BY j.id;
 
 ### 3.3 DMS DB (DMS Service) (new)
 
+The DMS owns teams, membership, binders, folders and documents. It has no `users` table: `user_id`, `uploaded_by` and `deleted_by` are IDs of Auth Service users, without a foreign key, because no service reads another service's database (ADR-001).
+
 ```sql
-CREATE TABLE users (
-    id              uuid PRIMARY KEY,
-    email           text NOT NULL,
-    display_name    text NOT NULL,
-    is_active       boolean NOT NULL DEFAULT true,
-    created_at      timestamptz NOT NULL DEFAULT now()
+CREATE TABLE teams (
+    id                  uuid PRIMARY KEY,
+    name                text NOT NULL,
+    region              text NOT NULL,                  -- region of the team's documents; source of tasks.region
+    docbridge_enabled   boolean NOT NULL DEFAULT false, -- rollout flag (§7.5)
+    created_at          timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX ux_dms_users_email ON users (lower(email));
 
-CREATE TABLE teams   (id uuid PRIMARY KEY, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-
-CREATE TABLE team_members (
+CREATE TABLE team_members (                             -- the entire authorization model of Release 1 (S4)
     team_id     uuid NOT NULL REFERENCES teams(id),
-    user_id     uuid NOT NULL REFERENCES users(id),
-    role        text NOT NULL CHECK (role IN ('viewer', 'uploader')),   -- S4
+    user_id     uuid NOT NULL,                          -- Auth Service user ID
+    added_at    timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (team_id, user_id)
 );
 CREATE INDEX ix_team_members_user ON team_members (user_id);
@@ -270,7 +276,7 @@ CREATE TABLE binders (id uuid PRIMARY KEY, team_id uuid NOT NULL REFERENCES team
 CREATE TABLE folders (
     id                  uuid PRIMARY KEY,
     binder_id           uuid NOT NULL REFERENCES binders(id),
-    parent_folder_id    uuid REFERENCES folders(id),                    -- nested folders (Blueprint §2)
+    parent_folder_id    uuid REFERENCES folders(id),    -- nested folders (Blueprint §2)
     name                text NOT NULL
 );
 
@@ -281,13 +287,13 @@ CREATE TABLE documents (
     file_name       text NOT NULL,
     content_type    text NOT NULL,
     size_bytes      bigint NOT NULL,
-    sha256          bytea NOT NULL,             -- computed by the DMS while storing
+    sha256          bytea NOT NULL,             -- computed by the DMS while receiving, equal to the declared checksum
     blob_name       text NOT NULL,
-    uploaded_by     uuid NOT NULL REFERENCES users(id),   -- the real submitter, never a technical account (ADR-016)
-    idempotency_key uuid UNIQUE,                -- DocBridge task ID: a repeated delivery returns the same document
+    uploaded_by     uuid NOT NULL,              -- the real submitter, never a technical account (ADR-016)
+    task_id         uuid UNIQUE,                -- DocBridge task ID: a repeated delivery returns the same document
     created_at      timestamptz NOT NULL DEFAULT now(),
     deleted_at      timestamptz,
-    deleted_by      uuid REFERENCES users(id)
+    deleted_by      uuid
 );
 
 CREATE TABLE outbox_document_deleted (          -- reliable delete callback to DocBridge (ADR-012)
@@ -304,112 +310,120 @@ CREATE TABLE outbox_document_deleted (          -- reliable delete callback to D
 
 ## 4. API contracts
 
-All routes are under API Management. "JWT" means a user access token, validated by APIM (`validate-jwt`) and again by the service (ADR-005). "Service" means a client-credentials token from Auth Service with the role shown. Error bodies follow RFC 9457 (`application/problem+json`).
+All public routes are under API Management. "JWT" means a user access token, validated by APIM (`validate-jwt`) and again by the service (ADR-005). "Service" means a client-credentials token from Auth Service with the scope shown. Error bodies follow RFC 9457 (`application/problem+json`).
 
 ### 4.1 Auth Service
 
+The only component that handles passwords.
+
 | Method & path | Auth | Purpose |
 |---|---|---|
-| `POST /auth/v1/signup` | Anonymous, rate limit per IP | `{ email, password }` → `201`. Links the DMS account by email (S2) |
 | `POST /auth/v1/login` | Anonymous, rate limit per IP | `{ email, password }` → `{ accessToken, expiresIn }` + `Set-Cookie: rt=…` |
 | `POST /auth/v1/token/refresh` | Refresh cookie | Rotates the refresh token, returns a new access token |
 | `POST /auth/v1/logout` | Refresh cookie | Revokes the refresh token family |
-| `POST /auth/v1/token` | Client credentials (internal) | Service token, 60 min, roles from `service_clients` |
+| `PUT /auth/v1/me/password` | JWT | `{ currentPassword, newPassword }` → `204`. Revokes the user's sessions |
+| `GET /auth/v1/admin/users?search=&page=&limit=` | JWT, `role=admin` | `[{ id, email, name, isAdmin, isDisabled, createdAt }]` |
+| `POST /auth/v1/admin/users` | JWT, `role=admin` | `{ email, name, password, teamIds[] }` → `201 { id }`. Creates the user together with their teams (step 7) |
+| `PATCH /auth/v1/admin/users/{userId}` | JWT, `role=admin` | `{ name?, isDisabled? }`. Disabling revokes the user's sessions |
+| `PUT /auth/v1/admin/users/{userId}/password` | JWT, `role=admin` | Sets a new password for a user who forgot theirs. Revokes the user's sessions |
+| `POST /auth/v1/token` | Client credentials (internal) | Service token, 60 min, scopes from `service_clients` |
 | `GET /auth/.well-known/jwks.json` | Public | Public signing keys for APIM and the services |
 
-Access token claims: `sub` (DocBridge user ID), `dms_uid` (ADR-016), `role` (`user` or `admin`), `iss`, `aud`, `exp` (15 min).
+Access token claims: `sub` (user ID, the same in every service), `role` (`user` or `admin`), `iss`, `aud` (DocBridge API and DMS Service; each service checks that it is listed), `exp` (15 min). Membership is never put in the token: it is read from the DMS. Service tokens carry `scope` instead of `role`.
 
 ### 4.2 DocBridge API
 
 | Method & path | Auth | Purpose | Story |
 |---|---|---|---|
-| `GET /api/v1/teams` | JWT | Teams that are both DocBridge-enabled and accessible | US-1, JS-1 |
-| `GET /api/v1/teams/{teamId}/binders` | JWT | Binders of a team | US-1 |
-| `GET /api/v1/binders/{binderId}/folders?parentId=` | JWT | One level of folders, loaded on demand | US-1 |
-| `POST /api/v1/jobs` | JWT | Submit a batch → `202 { jobId, files: [{ fileId, uploadUrl }] }` | US-2, JS-2, JS-3 |
-| `POST /api/v1/jobs/{jobId}/files/{fileId}/upload-url` | JWT (submitter) | New upload SAS for a file still awaiting upload | ADR-008 |
-| `GET /api/v1/jobs?scope=active\|past&cursor=` | JWT | Jobs visible to the user, with aggregate status | US-3, JS-6 |
-| `GET /api/v1/jobs/{jobId}` | JWT | Job with every task: status, failure reason, integrity, removal state | US-3, JS-4, JS-5, JS-8 |
-| `POST /api/v1/files/{fileId}/download-url` | JWT | Read SAS, 5 min → `{ url }`; 404 if no access | US-4, JS-7 |
-| `DELETE /api/v1/jobs/{jobId}/files/{fileId}` | JWT (submitter only, else 404) | Delete the file everywhere → `202` | US-5 |
+| `POST /api/v1/jobs` | JWT, optional `Idempotency-Key` | Submit a batch → `201 { jobId, taskCount, uploads: [{ fileId, uploadUrl, expiresAt }] }`. A repeated key returns `200` with the existing job | US-2, JS-2, JS-3 |
+| `GET /api/v1/jobs?scope=active\|past&page=&limit=` | JWT | Jobs visible to the user → `[{ jobId, createdAt, taskCount, counts, aggregateStatus }]` | US-3, JS-6 |
+| `GET /api/v1/jobs/{jobId}` | JWT | Job with `counts` and `aggregateStatus`. `404` if not visible | US-3, JS-4 |
+| `GET /api/v1/jobs/{jobId}/tasks?status=&page=&limit=100` | JWT | One page of tasks: file, destination, status, failure reason, integrity, removal state. Same visibility as the job | US-3, JS-4, JS-5, JS-8 |
+| `POST /api/v1/files/{fileId}/upload-url` | JWT (submitter only, else 404) | New upload SAS for a file still awaiting upload → `{ uploadUrl, expiresAt }` | ADR-008 |
+| `POST /api/v1/files/{fileId}/download-url` | JWT | `{ url, expiresIn: 120 }`; 404 if no access. POST, because each call issues a new short-lived credential | US-4, JS-7 |
+| `DELETE /api/v1/files/{fileId}` | JWT (submitter only, else 404) | Delete the file everywhere → `202` | US-5 |
 | `POST /api/v1/realtime/negotiate` | JWT | SignalR URL and access token bound to the user | ADR-013 |
 | `POST /api/v1/realtime/subscriptions` | JWT | `{ connectionId, jobIds[] }`: adds the connection to the groups of allowed jobs | ADR-013 |
-| `GET/PUT/DELETE /api/v1/admin/enabled-teams/{teamId}` | JWT, `role=admin` | Manage DocBridge-enabled teams | ADR-016 |
-| `POST /api/v1/internal/dms-events/document-deleted` | Service, `docbridge.dms-events` | `{ dmsDocumentId, deletedByDmsUserId }` → `202` | ADR-012 |
-| `POST /api/v1/internal/enabled-teams/intersect` | Service, `docbridge.enabled-teams.read` | `{ teamIds[] }` → enabled subset; used by sign-up **(new)** | S2 |
+| `POST /api/v1/internal/dms-events/document-deleted` | Service, `events:document-deleted` | `{ documentId, deletedByUserId }` → `202` | ADR-012 |
+
+"Files" here are staged files of a job. A delivered file is a document and belongs to the DMS (Blueprint §2). DocBridge API has no routes for teams, binders and folders: the browser reads them from the DMS (§4.3).
 
 Submission request (`POST /api/v1/jobs`):
 
 ```json
 {
   "files": [
-    { "clientId": "f1", "name": "protocol-v3.pdf", "contentType": "application/pdf",
-      "sizeBytes": 18234112, "sha256": "9f2c…e1" }
+    { "name": "protocol-v3.pdf", "sizeBytes": 18234112, "contentType": "application/pdf", "sha256": "9f2c…e1" }
   ],
-  "destinations": [
-    { "clientId": "d1", "binderId": "…", "folderId": null }
-  ],
-  "mapping": [ { "file": "f1", "destinations": ["d1"] } ]
+  "mappings": [
+    { "fileIndex": 0, "destinations": [ { "teamId": "…", "binderId": "…", "folderId": null } ] }
+  ]
 }
 ```
 
-Validation (all or nothing, `400` with a per-item problem list): 1 to 100 files, 1 to 20 destinations, at most 2,000 pairs, type in PDF/DOCX/XLSX/PNG/JPG by declared MIME type and extension, size from 1 byte to 1 GB, SHA-256 is 64 hex characters, every file mapped at least once, the user has `uploader` on every destination's team (`403` names the destinations) (ADR-008, JS-1, JS-2).
+The client has no file IDs yet, so it refers to a file by its index in `files`. `uploads` comes back in the same order as `files`.
+
+Validation (all or nothing, `400` with a per-item problem list): 1 to 100 files, 1 to 20 distinct destinations, at most 2,000 pairs, type in PDF/DOCX/XLSX/PNG/JPG by declared MIME type and extension, size from 1 byte to 1 GB, SHA-256 is 64 hex characters, every file mapped at least once. Then one `POST /dms/v1/destinations/check` for all destinations: if any of them is not allowed, the whole submission is rejected with `403` that names them (ADR-008, JS-1, JS-2).
 
 ### 4.3 DMS Service (new)
 
 The DMS Service has two APIs with different callers:
 
-- **Service API** (`/dms/v1/*`): called only by our own backend (DocBridge API, the workers, Auth Service at sign-up), never by the browser. It is not published on API Management.
-- **Admin API** (`/dms/admin/v1/*`): called by the `/admin` section of the SPA, through API Management, by a user with `role=admin`. It is how teams, members, binders and folders get into the DMS at all, since in Release 1 the DMS has no other UI (S1).
+- **Service API** (`/dms/v1/*`): the four browsing routes are published on API Management and called by the browser with the user's JWT (US-1). The other routes are called only by our own backend (DocBridge API, the workers, Auth Service) and are not published.
+- **Admin API** (`/dms/admin/v1/*`): called by the `/admin` section of the SPA, through API Management, by a user with `role=admin`. It is how teams, binders and folders get into the DMS at all, since in Release 1 the DMS has no other UI (S1).
 
-#### Service API (DocBridge → DMS)
+#### Service API
 
-Routes take a service token with the role `dms.act-on-behalf` and the header `X-On-Behalf-Of: <dmsUserId>`. The DMS checks **that user's** permissions and records them as the author (ADR-016).
+Routes for a request of a signed-in user. They take the user's JWT, and the DMS checks the membership of its `sub`:
 
-| Method & path | Auth | Purpose |
+| Method & path | Caller | Response |
 |---|---|---|
-| `GET /dms/v1/me/teams` | Service + on-behalf-of | Teams of the user with their role |
-| `GET /dms/v1/me/accessible-binders` | Service + on-behalf-of | Binder IDs the user can read (job list, downloads) |
-| `GET /dms/v1/teams/{teamId}/binders` | Service + on-behalf-of | Binders |
-| `GET /dms/v1/binders/{binderId}/folders?parentId=` | Service + on-behalf-of | One folder level |
-| `POST /dms/v1/access/check` | Service + on-behalf-of | `{ destinations[], permission: "upload" }` → per-destination allow/deny; one call per submission |
-| `PUT /dms/v1/destinations/{destinationId}/documents` | Service + on-behalf-of, `Idempotency-Key: <taskId>` | Streamed upload → `201 { documentId, sha256 }`; a repeated key returns the existing document |
-| `DELETE /dms/v1/documents/{documentId}` | Service + on-behalf-of | Remove a delivered copy (ADR-012) |
-| `GET /dms/v1/users/by-email?email=` | Service, `dms.users.lookup` | `{ dmsUserId, teamIds[] }` for sign-up (S2) |
+| `GET /dms/v1/teams?docbridgeEnabled=true` | Browser; DocBridge API for the job list and downloads | Teams the user belongs to: `[{ id, name, region }]`. Without the filter: all their teams |
+| `GET /dms/v1/teams/{teamId}/binders` | Browser | `[{ id, name }]`; `403` if not a member |
+| `GET /dms/v1/binders/{binderId}/items` | Browser | One level: `{ folders: […], documents: […] }`; `403` if not a member |
+| `GET /dms/v1/folders/{folderId}/items` | Browser | One level inside a folder: `{ folders: […], documents: […] }`; `403` if not a member |
+| `POST /dms/v1/destinations/check` **(new)** | DocBridge API, with the user's JWT forwarded | `{ destinations: [{ teamId, binderId, folderId? }] }` → per destination `{ allowed, region, teamName, binderName, folderPath }`. Allowed when the user is a member, the team has DocBridge enabled, the binder belongs to the team and the folder to the binder. One call per submission |
+
+Routes for work without a user, called with a service token:
+
+| Method & path | Scope | Request and response |
+|---|---|---|
+| `POST /dms/v1/documents` | `documents:ingest` | Multipart: metadata `{ taskId, binderId, folderId?, name, contentType, checksumSha256, onBehalfOf }`, then the file bytes. `201 { documentId }`; `200` with the existing document if `taskId` was already ingested; `403` if the `onBehalfOf` user is not a member of the binder's team at that moment; `404` if the destination does not exist; `422` if the received bytes do not match `checksumSha256` |
+| `DELETE /dms/v1/documents/{documentId}` | `documents:delete` | Removes a delivered copy (ADR-012). Only documents delivered by DocBridge (`task_id` is set). Membership is not checked: the submitter may have left the team since |
+| `PUT /dms/v1/users/{userId}/teams` **(new)** | `memberships:write` | `{ teamIds[] }` → `204`. Adds the memberships of a user being created, all or none; safe to repeat; `422` for an unknown team |
+
+The integrity chain is: the browser declares the checksum → Imp. AF verifies the staged file → Delivery AF hashes the stream → the DMS verifies what it received before it stores the document (ADR-010).
 
 #### Admin API (admin UI → DMS)
 
-All routes require a user JWT with `role=admin`, checked by API Management and again by the DMS Service. They back the admin screens of steps 31 and 32.
+All routes require a user JWT with `role=admin`, checked by API Management and again by the DMS Service. They back the admin screens of steps 31 and 32. Users themselves are managed in Auth Service (§4.1).
 
 | Method & path | Purpose | Admin screen |
 |---|---|---|
-| `GET /dms/admin/v1/users?search=&cursor=` | List DMS users, with whether each is linked to a DocBridge account and when | Users |
-| `POST /dms/admin/v1/users` | Create a DMS user `{ email, displayName }`; the person can then sign up to DocBridge with this email (S2) | Users |
-| `PATCH /dms/admin/v1/users/{userId}` | Rename, deactivate or reactivate a user | Users |
-| `GET /dms/admin/v1/teams` | List teams | Teams |
-| `POST /dms/admin/v1/teams` | Create a team `{ name }` | Teams |
-| `PATCH /dms/admin/v1/teams/{teamId}` | Rename a team | Teams |
-| `GET /dms/admin/v1/teams/{teamId}/members` | Members of a team with their role | Team members |
-| `PUT /dms/admin/v1/teams/{teamId}/members/{userId}` | Add a member or change the role `{ role: "viewer" \| "uploader" }` (S4) | Team members |
-| `DELETE /dms/admin/v1/teams/{teamId}/members/{userId}` | Remove a member; their access ends after the 60 s cache (ADR-016) | Team members |
+| `GET /dms/admin/v1/teams` | List teams with region and `docbridgeEnabled` | Teams |
+| `POST /dms/admin/v1/teams` | Create a team `{ name, region }` | Teams |
+| `PATCH /dms/admin/v1/teams/{teamId}` | Rename a team or turn DocBridge on or off `{ name?, docbridgeEnabled? }` | Teams |
+| `GET /dms/admin/v1/teams/{teamId}/members` | User IDs of the members and when they were added | Team members |
+| `PUT /dms/admin/v1/teams/{teamId}/members/{userId}` | Add a member | Team members |
+| `DELETE /dms/admin/v1/teams/{teamId}/members/{userId}` | Remove a member; read-only views catch up after the 60 s cache (ADR-016) | Team members |
 | `GET /dms/admin/v1/teams/{teamId}/binders` | Binders of a team | Binders |
 | `POST /dms/admin/v1/teams/{teamId}/binders` | Create a binder `{ name }` | Binders |
 | `PATCH /dms/admin/v1/binders/{binderId}` | Rename a binder | Binders |
 | `GET /dms/admin/v1/binders/{binderId}/folders?parentId=` | One level of folders | Folders |
 | `POST /dms/admin/v1/binders/{binderId}/folders` | Create a folder `{ name, parentFolderId? }` | Folders |
 | `PATCH /dms/admin/v1/folders/{folderId}` | Rename a folder | Folders |
-| `GET /dms/admin/v1/binders/{binderId}/documents?folderId=&cursor=` | Documents in a binder or folder, with who uploaded them and whether they came from DocBridge | Documents |
+| `GET /dms/admin/v1/binders/{binderId}/documents?folderId=&cursor=` | Documents in a binder or folder, with the uploader's user ID and whether they came from DocBridge | Documents |
 | `DELETE /dms/admin/v1/documents/{documentId}` | Delete a document. If DocBridge delivered it, the DMS writes the outbox row and calls DocBridge's `document-deleted` route (step 6, ADR-012) | Documents |
 
-**(new)** Deleting users, teams, binders and folders is out of scope for Release 1: they can only be deactivated or renamed, so jobs and tasks never point to a destination that silently disappeared.
+The DMS stores only user IDs, so the admin UI takes names and emails from `GET /auth/v1/admin/users`.
 
-The DocBridge-enabled teams list is not part of the DMS: it lives in the DocBridge DB and is managed through `/api/v1/admin/enabled-teams` (§4.2). The admin UI shows both on the Teams screen.
+**(new)** Deleting users, teams, binders and folders is out of scope for Release 1: users can only be disabled, the rest only renamed, so jobs and tasks never point to a destination that silently disappeared.
 
 ---
 
 ## 5. Release 1: Core
 
-Release 1 delivers US-1 to US-5 in one region, with Auth Service and the DMS Service built by us (S1). The scope: sign-up, login and sessions; a destination browser filtered by real team membership; multi-file selection with direct upload to staging and per-file progress; mapping files to destinations and submitting the batch in one action with instant acknowledgement; asynchronous, independent delivery of each task with automatic retries; tracking of jobs and tasks down to each failure reason; downloading a file directly from staging, scoped to the team; deleting a file everywhere; staging encrypted at rest with 30-day retention after completion.
+Release 1 delivers US-1 to US-5 in one region, with Auth Service and the DMS Service built by us (S1). The scope: users created by an administrator, login and sessions; a destination browser filtered by real team membership; multi-file selection with direct upload to staging and per-file progress; mapping files to destinations and submitting the batch in one action with instant acknowledgement; asynchronous, independent delivery of each task with automatic retries; tracking of jobs and tasks down to each failure reason; downloading a file directly from staging, scoped to the team; deleting a file everywhere; staging encrypted at rest with 30-day retention after completion.
 
 ### Foundation
 
@@ -421,7 +435,7 @@ Release 1 delivers US-1 to US-5 in one region, with Auth Service and the DMS Ser
 - Decision: [ADR-002](./ADR/ADR-002-cloud-platform.md), [ADR-003](./ADR/ADR-003-worker-compute.md), [ADR-020](./ADR/ADR-020-infrastructure-as-code-and-ci-cd.md)
 
 **2 - Infrastructure as code (5 days)**
-- `modules/control-plane.bicep`: API Management, Container Apps environment (VNet-integrated, internal ingress for Auth Service, DocBridge API and DMS Service), PostgreSQL Flexible Server with a customer-managed key **set at creation**, three databases and their Entra roles, Service Bus namespace with `jobs`, SignalR Service, Static Web Apps (Standard), Application Insights, Container Registry.
+- `modules/control-plane.bicep`: API Management, Container Apps environment (VNet-integrated, internal ingress for Auth Service, DocBridge API and DMS Service), PostgreSQL Flexible Server with a customer-managed key **set at creation**, three databases and their Entra roles, the `citext` extension allow-listed, Service Bus namespace with `jobs`, SignalR Service, Static Web Apps (Standard), Application Insights, Container Registry.
 - `modules/data-plane.bicep`, parameterized by region and deployed from a list that holds one region in Release 1 (S3): staging storage account (CMK, CORS `PUT` from the SPA origin only), `dms-documents` storage account **(new)**, Event Grid system topic and subscription (`BlobCreated` → `upload-events`), `upload-events`, `tasks` and `removals` queues, Function app (Flex Consumption) with VNet integration, regional key vault.
 - `modules/keyvault.bicep`, `modules/identities.bicep`: one user-assigned Managed Identity per service. Each gets only its own secrets and its own data roles (ADR-001), plus wrap/unwrap rights on its CMK (ADR-018). Soft delete and purge protection on; yearly key rotation policy.
 - API Management tier: must reach the internal Container Apps ingress and have an SLA ≥ 99.9% (ADR-005). **(new)** We propose Standard v2 with outbound VNet integration.
@@ -436,62 +450,62 @@ Release 1 delivers US-1 to US-5 in one region, with Auth Service and the DMS Ser
 ### DMS Service (new, S1)
 
 **4 - DMS data model and service skeleton (2 days)**
-- `Dms.Service` project, EF Core model and migration for §3.3, a seed migration for the dev environment (two teams, binders, nested folders, users with both roles).
-- JWT validation against Auth Service JWKS; authorization policies `dms.act-on-behalf`, `dms.users.lookup`, `admin`.
+- `Dms.Service` project, EF Core model and migration for §3.3, a seed migration for the dev environment (two teams, one of them with DocBridge enabled, binders, nested folders, members with the user IDs seeded in Auth DB).
+- JWT validation against Auth Service JWKS; `aud` must include the DMS. Authorization policies: signed-in user, one per scope (`documents:ingest`, `documents:delete`, `memberships:write`), `admin`.
 - Runs as a Container App with internal ingress only.
 
 **5 - DMS service API for DocBridge (4 days)**
-- Implement the service routes of §4.3. `X-On-Behalf-Of` is required on every on-behalf-of route; a missing or inactive user gives `403`.
-- Permission rule: read = any membership in the binder's team; upload = `uploader` role (S4).
-- `POST /access/check` answers all destinations of a submission in one query (`team_members` joined with `binders` / `folders`), so the submission stays inside 500 ms.
-- `PUT …/documents` streams the body to the `dms-documents` blob while it calculates SHA-256, then writes the `documents` row with `uploaded_by = on-behalf-of user`. `Idempotency-Key` is unique: a second call with the same task ID returns the existing document instead of a duplicate (see §7.1).
+- Implement the service routes of §4.3. User routes take the acting user from `sub` of the JWT; `POST /documents` takes it from `onBehalfOf`, because the user may be offline by then.
+- Permission rule: a member of the binder's team reads and uploads in it (S4). There are no roles.
+- `POST /destinations/check` answers all destinations of a submission in one query (`team_members` joined with `teams`, `binders` and `folders`), so the submission stays inside 500 ms. A destination that does not exist and one in another team get the same answer.
+- `POST /documents` checks membership, then streams the file part to the `dms-documents` blob while it calculates SHA-256. If the result differs from `checksumSha256`, it deletes the blob and answers `422`; otherwise it writes the `documents` row with `uploaded_by = onBehalfOf`. `task_id` is unique: a second call with the same task ID returns the existing document instead of a duplicate (see §7.1).
 - `DELETE /documents/{id}` soft-deletes the row and deletes the blob.
 - Decision: [ADR-016](./ADR/ADR-016-dms-identity.md)
 
-**6 - DMS admin API and the document-deleted callback (3 days)**
-- Admin routes of §4.3 for users, teams, members and roles, binders, folders and documents (list and delete).
+**6 - DMS admin API and the document-deleted callback (2.5 days)**
+- Admin routes of §4.3 for teams (with region and the DocBridge flag), members, binders, folders and documents (list and delete).
 - Deleting a document in the admin API writes `outbox_document_deleted` in the same transaction. A `BackgroundService` in the DMS sends each row to `POST /api/v1/internal/dms-events/document-deleted` with a `dms-service` client-credentials token, retrying with backoff until it gets `202`.
 - Decision: [ADR-012](./ADR/ADR-012-file-deletion.md)
 
-### Sign-up, login and sessions
+### Users, login and sessions
 
-**7 - Auth DB, sign-up and login (3 days)**
+**7 - Auth DB, user administration and login (3 days)**
 - EF Core model and migration for §3.1.
-- `POST /signup`: validate email and password policy (min 12 chars) → `GET /dms/v1/users/by-email` with a self-issued `dms.users.lookup` token → `POST /internal/enabled-teams/intersect` → reject with `422` if there is no DMS account, the DMS account is already linked, or the user has no DocBridge-enabled team (§2 Assumptions). Store `password_hash` with `PasswordHasher<T>` and `dms_user_id`.
-- **(new)** No email verification (S2); `auth_audit` records every sign-up with its IP.
-- `POST /login`: constant-time failure path, generic error message, `auth_audit` entry; account lockout after 10 failures in 15 minutes.
+- `POST /admin/users`: validate email and password policy (min 12 chars) and at least one team (§2 Assumptions) → insert the user with `activated_at = null` → `PUT /dms/v1/users/{id}/teams` with a `memberships:write` token → set `activated_at`. Users and memberships live in two databases, so there is no common transaction: if the DMS call fails, the answer is an error and the user cannot log in. Repeating the request with the same email continues a user that was never activated; for an activated user it gives `409`.
+- Passwords: the administrator sets the first one, and the user can change it (`PUT /me/password`). An administrator sets a new one for a user who forgot theirs. Both revoke all refresh tokens of the user. Every change is written to `auth_audit`. Store `password_hash` with `PasswordHasher<T>`.
+- `POST /login`: rejects disabled and not yet activated users; constant-time failure path, generic error message, `auth_audit` entry; account lockout after 10 failures in 15 minutes.
 - Decision: [ADR-001](./ADR/ADR-001-microservice-architecture.md), [ADR-016](./ADR/ADR-016-dms-identity.md)
 
 **8 - Tokens: JWT signing, JWKS, refresh rotation, client credentials (3 days)**
 - RS256 access tokens, 15 minutes. **The private key never leaves Key Vault**: Auth Service signs through `CryptographyClient.SignDataAsync`; `/jwks.json` publishes the current and previous public key so that a key rotation does not break validation.
 - Refresh token: 256-bit random value, 7 days, sent as `rt` cookie with `HttpOnly; Secure; SameSite=Strict; Path=/auth/v1/token`. Each refresh rotates it; reusing a rotated token revokes the whole family (theft detection). The SPA keeps the access token in memory only.
 - **(new)** `SameSite=Strict` requires the SPA and the API to share a registrable domain (e.g. `app.<domain>` and `api.<domain>`); the refresh call also requires a custom header, so it always triggers a CORS preflight.
-- `POST /auth/v1/token` (client credentials) for `docbridge-api`, `docbridge-workers`, `dms-service` and `auth-service`, with secrets in Key Vault and roles from `service_clients`. Service tokens last 60 minutes and are cached by callers until 5 minutes before expiry.
-- Admin bootstrap: the migration bundle seeds the first admin from `Bootstrap__AdminEmail`; the password is set from a Key Vault secret during the initial credentials setup (ADR-020).
+- `POST /auth/v1/token` (client credentials) for `delivery-worker` (`documents:ingest`, `documents:delete`), `auth-service` (`memberships:write`) and `dms-service` (`events:document-deleted`), with secrets in Key Vault and scopes from `service_clients`. DocBridge API needs none: it forwards the user's JWT. Service tokens last 60 minutes and are cached by callers until 5 minutes before expiry.
+- Admin bootstrap: the migration bundle seeds the first admin from `Bootstrap__AdminEmail`, without teams; the password is set from a Key Vault secret during the initial credentials setup (ADR-020).
 - Decision: [ADR-001](./ADR/ADR-001-microservice-architecture.md), [ADR-005](./ADR/ADR-005-api-gateway.md)
 
 **9 - Gateway policies and routes (2 days)**
-- APIM APIs: `/auth/*` → Auth Service, `/api/*` → DocBridge API, `/dms/admin/*` → DMS Service. DMS service routes (`/dms/v1/*`) are **not** published: only internal callers reach them.
-- `validate-jwt` on every operation except sign-up, login, refresh and JWKS, using `openid-config`/JWKS from Auth Service; `/dms/admin/*` and `/api/v1/admin/*` also require `role=admin`; `/api/v1/internal/*` requires the service role.
-- `rate-limit-by-key`: per IP on sign-up and login (10/min), per `sub` elsewhere (300/min). CORS: only the SPA origin, credentials allowed. Max request body 1 MB (no file bytes pass through, ADR-008).
+- APIM APIs: `/auth/*` → Auth Service, `/api/*` → DocBridge API, `/dms/admin/*` and the four browsing routes of `/dms/v1/*` (teams, binders, items) → DMS Service. The other `/dms/v1/*` routes are **not** published: only internal callers reach them.
+- `validate-jwt` on every operation except login, refresh and JWKS, using `openid-config`/JWKS from Auth Service, with the `aud` of the target API; `/dms/admin/*` and `/auth/v1/admin/*` also require `role=admin`; `/api/v1/internal/*` requires the service scope.
+- `rate-limit-by-key`: per IP on login (10/min), per `sub` elsewhere (300/min). CORS: only the SPA origin, credentials allowed. Max request body 1 MB (no file bytes pass through, ADR-008).
 - Decision: [ADR-005](./ADR/ADR-005-api-gateway.md)
 
 **10 - SPA shell and auth screens (3 days)**
 - Vite + React + TypeScript app with routing, an API client that refreshes the access token once on `401` and retries, route guards for `/admin`.
-- Sign-up, login and logout screens; error states for "no DMS account", "already linked" and "no DocBridge-enabled team".
+- Login, logout and change-password screens; an empty state for a user who has no team with DocBridge enabled.
 - `staticwebapp.config.json` with a Content Security Policy that limits scripts to the SPA origin and `connect-src` to the API, staging storage and SignalR (ADR-019).
 - Decision: [ADR-019](./ADR/ADR-019-spa-hosting.md)
 
 ### US-1: Browse destinations
 
-**11 - Destination API (2 days)**
-- `GET /teams`, `/teams/{id}/binders`, `/binders/{id}/folders` call the DMS on behalf of `dms_uid` and intersect teams with `enabled_teams`.
-- `IMemoryCache` for 60 s per user for teams and accessible binders (ADR-016); submission and delivery never use it.
+**11 - Destination reads through the Gateway (1 day)**
+- The browser calls the four browsing routes of the DMS (`/teams?docbridgeEnabled=true`, `/teams/{id}/binders`, `/binders/{id}/items`, `/folders/{id}/items`, built in step 5) through API Management with the user's JWT. DocBridge API is not on this path. The DMS checks membership at every level and answers `403` otherwise.
+- In DocBridge API: `IMemoryCache` for 60 s per user for the list of teams, used by the job list, status subscriptions and downloads (ADR-016). Browsing, submission and delivery always read the current membership.
 - Target < 1 s for 50 teams: one DMS call for teams, binders loaded on expand.
 - Decision: [ADR-016](./ADR/ADR-016-dms-identity.md)
 
 **12 - Destination browser UI (2 days)**
-- Tree: team → binder → folders (lazy, one level per expand), with multi-select of destinations. A team where the user is only a `viewer` is shown but cannot be selected **(new, S4)**.
+- Tree: team → binder → folders (lazy, one level per expand), with multi-select of destinations. Documents of a level are shown for orientation only and cannot be selected.
 - Empty and error states; selected destinations persist in the batch draft.
 
 ### US-2: Distribute a batch of documents
@@ -501,11 +515,12 @@ Release 1 delivers US-1 to US-5 in one region, with Auth Service and the DMS Ser
 - `TaskStateMachine` in `DocBridge.Core` encodes the transition table of ADR-009; every status write goes through it, so an invalid transition throws in tests.
 - Decision: [ADR-006](./ADR/ADR-006-service-storage.md), [ADR-009](./ADR/ADR-009-task-lifecycle.md)
 
-**14 - Submission endpoint (4 days)**
-- `POST /api/v1/jobs`: validation of §4.2 → one `POST /dms/v1/access/check` → insert **one** `jobs` row (server-generated file IDs inside `submission`) → send `{ jobId }` to `jobs` → set `queued_at` → build one SAS per file → `202`.
-- If the send fails, the request still returns `202`: the job is stored and Timer AF re-sends it after 2 minutes (ADR-007).
+**14 - Submission endpoint (4.5 days)**
+- `POST /api/v1/jobs`: validation of §4.2 → one `POST /dms/v1/destinations/check` with the user's JWT → insert **one** `jobs` row (server-generated file IDs inside `submission`, together with the region and the names of team, binder and folder returned by the check) → send `{ jobId }` to `jobs` → set `queued_at` → build one SAS per file → `201`.
+- `Idempotency-Key`: a second request with the same key from the same user hits `ux_jobs_idempotency` and returns `200` with the existing job and fresh upload URLs, so a retry after a timeout does not create a second batch.
+- If the send fails, the request still returns `201`: the job is stored and Timer AF re-sends it after 2 minutes (ADR-007).
 - SAS: user delegation key from the API's Managed Identity, cached for 1 hour, so signing 100 URLs is local CPU work and fits the 500 ms p99 budget.
-- `POST …/upload-url` returns a fresh SAS for the submitter while the file is awaiting upload and the deadline has not passed; otherwise `409` or `404`.
+- `POST /files/{fileId}/upload-url` finds the job by `file_ids` and returns a fresh SAS for the submitter while the file is awaiting upload and the deadline has not passed; otherwise `409` or `404`.
 - Decision: [ADR-007](./ADR/ADR-007-asynchronous-delivery.md), [ADR-008](./ADR/ADR-008-direct-upload-submit-first.md)
 
 ```csharp
@@ -534,7 +549,7 @@ Uri uploadUrl = new BlobUriBuilder(_staging.GetBlobClient(sas.BlobName).Uri)
 - Decision: [ADR-010](./ADR/ADR-010-file-integrity.md)
 
 **16 - Direct upload with progress and resume (3 days)**
-- After `202`, upload each file with `BlockBlobClient.uploadData` (8 MB blocks, 4 files in parallel), showing per-file progress.
+- After `201`, upload each file with `BlockBlobClient.uploadData` (8 MB blocks, 4 files in parallel), showing per-file progress.
 - On a `403` (expired SAS) or after reopening the job, request a fresh URL (step 14) and upload again; the server's blob name makes a re-upload overwrite the same blob before verification.
 - A `beforeunload` warning while uploads are running (ADR-008 accepts that the tab must stay open).
 - Decision: [ADR-008](./ADR/ADR-008-direct-upload-submit-first.md)
@@ -572,7 +587,7 @@ await realtime.PublishAsync(jobId, ready, TaskStatus.Pending, ct);
 **19 - Delivery AF: claim, stream, verify, record (4 days)**
 - Trigger: `tasks`. Claim with a conditional update and a lease (§7.1); a task that is not claimable is skipped and the message completed (ADR-007).
 - Read the blob with `If-Match: <blob_etag>`; a `412` fails the task with "file changed after verification" (ADR-010).
-- Stream to `PUT /dms/v1/destinations/{id}/documents` on behalf of `submitter_dms_user_id` with `Idempotency-Key: <taskId>`, hashing while streaming. Compare our hash, the DMS hash and the submitted hash; on a mismatch delete the document just delivered and fail with "checksum mismatch at delivery".
+- Stream to `POST /dms/v1/documents` with the `delivery-worker` token, `onBehalfOf = submitter_user_id`, `taskId` and the submitted SHA-256, hashing while streaming. The DMS compares the hash of the received bytes before it stores the document; on `422` fail the task with "checksum mismatch at delivery". Nothing has to be removed, because nothing was stored.
 - A `BackgroundService`-style heartbeat extends `lease_until` every 2 minutes while streaming **(new)**.
 - Before marking `completed`, re-check `files.deleted_at`; if the file was deleted meanwhile, remove the delivered document and fail with "file deleted" (ADR-012).
 - On completion: `status = completed`, `dms_document_id`, `delivered_sha256`, `integrity_ok = true`; then the job completion check (§7.1) and a SignalR publish.
@@ -601,7 +616,7 @@ public static Failure Classify(Exception ex) => ex switch
     DmsException { Status: 403 }                    => Failure.Permanent("permission denied"),
     DmsException { Status: 429 or >= 500 }          => Failure.Transient(ex.Message),
     RequestFailedException { Status: 412 }          => Failure.Permanent("file changed after verification"),
-    ChecksumMismatchException                       => Failure.Permanent("checksum mismatch at delivery"),
+    DmsException { Status: 422 }                    => Failure.Permanent("checksum mismatch at delivery"),
     FileDeletedException                            => Failure.Permanent("file deleted"),
     HttpRequestException or TimeoutException
         or TaskCanceledException                    => Failure.Transient(ex.Message),
@@ -627,8 +642,8 @@ public static Failure Classify(Exception ex) => ex switch
 ### US-3: Track deliveries
 
 **23 - Job read API (3 days)**
-- `GET /jobs`: visible jobs = `destination_binder_ids && <accessible binders>` (GIN overlap; accessible binders from the 60 s cache) (JS-6). `scope=active` = `completed_at IS NULL`; `past` = completed. Keyset pagination by `submitted_at DESC, id`.
-- `GET /jobs/{id}`: job, aggregate status (§3.2) and every task with file name, destination path, status, failure reason, integrity result and removal state. `404` if the job is not visible.
+- `GET /jobs`: visible jobs = `submitter_user_id = sub` or `destination_team_ids && <the user's teams>` (GIN overlap; teams from the 60 s cache) (JS-6). `scope=active` = `completed_at IS NULL`; `past` = completed. `page` / `limit`, ordered by `submitted_at DESC, id`. Counts per status come from one aggregate query for the whole page.
+- `GET /jobs/{id}`: job, counts and aggregate status (§3.2). `GET /jobs/{id}/tasks`: tasks by page (up to 100), filtered by status, with file name, destination path (from the names stored in `submission`), status, failure reason, integrity result and removal state. 2,000 tasks are never sent in one response. Both give `404` if the job is not visible.
 - Decision: [ADR-009](./ADR/ADR-009-task-lifecycle.md), [ADR-016](./ADR/ADR-016-dms-identity.md)
 
 **24 - Real-time statuses through SignalR (3 days)**
@@ -639,13 +654,13 @@ public static Failure Classify(Exception ex) => ex switch
 
 **25 - Jobs list and job detail UI (3 days)**
 - Active and past job lists with aggregate status and counts; job detail with one row per file × destination (status, reason, integrity badge, removal state).
-- A SignalR connection with automatic reconnect; **after every connect or reconnect, reload the job from the API** (ADR-013). The aggregate status is recalculated in the client from the tasks.
+- A SignalR connection with automatic reconnect; **after every connect or reconnect, reload the job from the API** (ADR-013). A message updates the task if it is on the open page; counts and aggregate status are re-read from `GET /jobs/{id}`, at most once every 2 seconds **(new)**, because the client no longer holds all tasks.
 
 ### US-4: Retrieve a file
 
 **26 - Download URL endpoint (2 days)**
-- `POST /files/{fileId}/download-url`: the user may read at least one binder among the file's task destinations (ADR-015, S5). Otherwise, or when the file is deleted or purged, `404` with the same body.
-- Read SAS for one blob, 5 minutes, HTTPS only, with `Content-Disposition: attachment; filename*=UTF-8''<original name>`. Insert into `download_audit`.
+- `POST /files/{fileId}/download-url`: the user is a member of at least one team the file was sent to (`tasks.team_id` of the file against the user's teams), even if it was also sent to other teams (ADR-015, S5). The same rule applies to the submitter. Otherwise, or when the file is deleted or purged, `404` with the same body.
+- Read SAS for one blob, 120 seconds, HTTPS only, with `Content-Disposition: attachment; filename*=UTF-8''<original name>`. Insert into `download_audit`.
 - Decision: [ADR-015](./ADR/ADR-015-direct-download.md)
 
 **27 - Download UI (0.5 days)**
@@ -654,13 +669,13 @@ public static Failure Classify(Exception ex) => ex switch
 ### US-5: Delete a file
 
 **28 - Deletion routes and "mark first" (2 days)**
-- `DELETE /jobs/{jobId}/files/{fileId}`: only the submitter (`jobs.submitter_user_id = sub`), otherwise `404`.
-- `POST /internal/dms-events/document-deleted`: find the task by `dms_document_id`. If the deleting DMS user is the submitter, delete the file everywhere; otherwise mark only that task's copy `removed` (ADR-012).
+- `DELETE /files/{fileId}`: only the submitter (`jobs.submitter_user_id = sub`), otherwise `404`.
+- `POST /internal/dms-events/document-deleted`: find the task by `dms_document_id`. If the deleting user is the submitter, delete the file everywhere; otherwise mark only that task's copy `removed` (ADR-012).
 - "Delete everywhere", under the job row lock: upsert the file with `deleted_at`, fail its `awaiting_upload` and `pending` tasks with "file deleted", insert one `removals` row for the staged blob and one per completed task (`removal_state = 'pending'`); commit; send the removal messages; publish; answer `202`.
 - Decision: [ADR-012](./ADR/ADR-012-file-deletion.md)
 
 **29 - Removal handler, tasks in flight, late uploads (2 days)**
-- The `removals` trigger lives in the Delivery AF app (ADR-012): delete the staged blob, or `DELETE /dms/v1/documents/{id}` on behalf of the submitter. A `404` from either counts as success. Same classification and backoff as deliveries; exhausted → `removal_failed`.
+- The `removals` trigger lives in the Delivery AF app (ADR-012): delete the staged blob, or `DELETE /dms/v1/documents/{id}` with the `documents:delete` scope. A `404` from either counts as success. Same classification and backoff as deliveries; exhausted → `removal_failed`.
 - In-flight deliveries and late uploads are handled in steps 18 and 19.
 - Decision: [ADR-012](./ADR/ADR-012-file-deletion.md)
 
@@ -669,8 +684,8 @@ public static Failure Classify(Exception ex) => ex switch
 
 ### Admin (new, S1)
 
-**31 - Admin UI: users, teams, membership, enabled teams (3 days)**
-- `/admin` section of the SPA, visible only with `role=admin`. Screens: DMS users (create, deactivate, see whether linked to DocBridge), teams, members with `viewer`/`uploader` role, DocBridge-enabled teams (the rollout flag, §7.5).
+**31 - Admin UI: users, teams, membership, DocBridge flag (3 days)**
+- `/admin` section of the SPA, visible only with `role=admin`. Screens: users (create with teams and a first password, disable, set a new password), teams with the DocBridge flag (the rollout flag, §7.5), team members. Names and emails come from Auth Service, membership from the DMS.
 
 **32 - Admin UI: binders, folders, documents (2 days)**
 - Binder and nested folder management; a document list per binder with delete. Deleting a document delivered by DocBridge triggers the callback of step 6.
@@ -693,16 +708,16 @@ public static Failure Classify(Exception ex) => ex switch
 | Area | Steps | Days |
 |---|---|---|
 | Foundation | 1–3 | 10 |
-| DMS Service | 4–6 | 9 |
-| Sign-up, login and sessions | 7–10 | 11 |
-| US-1 Browse destinations | 11–12 | 4 |
-| US-2 Distribute a batch | 13–22 | 31 |
+| DMS Service | 4–6 | 8.5 |
+| Users, login and sessions | 7–10 | 11 |
+| US-1 Browse destinations | 11–12 | 3 |
+| US-2 Distribute a batch | 13–22 | 31.5 |
 | US-3 Track deliveries | 23–25 | 9 |
 | US-4 Retrieve a file | 26–27 | 2.5 |
 | US-5 Delete a file | 28–30 | 5 |
 | Admin UI | 31–32 | 5 |
 | Operations and launch | 33–35 | 5 |
-| **Release 1** | **35 steps** | **91.5 days** |
+| **Release 1** | **35 steps** | **90.5 days** |
 
 One engineer, no contingency included: about 18–19 working weeks.
 
@@ -720,7 +735,7 @@ An outline with rough estimates; each item gets a full walkthrough after Release
 | R2-4 | Richer delivery reporting | Per-destination summaries; CSV export of a job with statuses, reasons and checksums (audit evidence for JS-8); async export for large jobs | 5 days | No |
 | R2-5 | Edge throttling per client organization | `rate-limit-by-key` and quotas in APIM keyed by an organization claim in the JWT | 3 days | Yes: what an organization is (no such concept in the Blueprint yet) |
 | R2-6 | Structured logging with correlation IDs | W3C `traceparent` carried through Service Bus application properties; one trace from submission to every delivery; log schema and retention | 4 days | No |
-| R2-7 | Advanced per-binder RBAC | Binder-level grants that override the team role; DMS schema, admin UI, cache invalidation | 6 days | Yes: permission model and its evaluation in the DMS |
+| R2-7 | Advanced per-binder RBAC | Binder-level grants on top of team membership; DMS schema, admin UI, cache invalidation | 6 days | Yes: permission model and its evaluation in the DMS |
 | R2-8 | E2E and load tests (moved from Release 1, S7) | Playwright for US-1..US-5; k6 / Azure Load Testing for 500 ms p99, 2,000-task batch, 90,000 deliveries/day, 200 concurrent users | 8 days | No |
 | | **Release 2 (rough)** | | **44 days** | |
 
@@ -737,21 +752,22 @@ An outline with rough estimates; each item gets a full walkthrough after Release
 | The same Jobs / Tasks / upload message arrives twice | Creator AF: unique `(job_id, file_id, destination_id)` + `ON CONFLICT DO NOTHING`. Delivery AF: conditional claim. Imp. AF: same-ETag events are ignored | ADR-007 |
 | Two Delivery AF instances get the same task | Only one claim `UPDATE` returns a row; the other completes its message and stops | ADR-007 |
 | **(new)** A worker crashes after claiming a task | Without a lease the task stays `in_progress` forever, because the redelivered message cannot claim it. The claim sets `lease_until`, the heartbeat extends it, and both a redelivered message and Timer AF can take over an expired lease | Gap in ADR-007 / ADR-009, closed here |
-| **(new)** A worker crashes after the DMS stored the document but before `completed` | The retry sends the same `Idempotency-Key = taskId`; the DMS returns the existing document instead of a duplicate | Possible because we own the DMS (S1) |
+| **(new)** A worker crashes after the DMS stored the document but before `completed` | The retry sends the same `taskId`; the DMS returns the existing document instead of a duplicate | Possible because we own the DMS (S1) |
 | Two last tasks of a job finish at the same moment | Each worker checks "all tasks final → set `completed_at`" **after** its own commit, so the later one always sees both; Timer AF is the safety net if both crash | ADR-011, step 21 |
 | A file is deleted while it is being delivered | Delivery AF re-checks `files.deleted_at` before `completed`, removes the copy it just delivered and fails the task with "file deleted" | ADR-012 |
 | A client overwrites a blob after verification | Delivery AF reads with `If-Match` on the recorded ETag → `412` → "file changed after verification" | ADR-010 |
 | The deadline passes while Imp. AF is processing an upload | The blob's commit time decides, not the processing time | ADR-011 |
-| A user loses `uploader` between submission and delivery | The DMS checks again on delivery → `403` → permanent "permission denied" | ADR-016 |
+| A user leaves the team between submission and delivery | The DMS checks membership again on delivery → `403` → permanent "permission denied" | ADR-016 |
+| **(new)** The DMS is down while an administrator creates a user | The user stays not activated and cannot log in; repeating the request adds the teams and activates them | Step 7 |
 
 ### 7.2 Failure modes
 
 | Dependency down | Effect | Handling | Recovery |
 |---|---|---|---|
-| DMS Service | Browsing and submission fail (`503`); deliveries fail with transient errors | Submissions are rejected cleanly, nothing is stored; deliveries back off 1/5/15 min | Up to 4 attempts in ~21 minutes, then "retries exhausted"; a longer outage needs a re-run (R2-3) |
-| Auth Service | Login, sign-up and refresh fail; existing access tokens keep working up to 15 min (APIM validates with cached JWKS) | Services cache service tokens until 5 min before expiry, so a short outage does not stop deliveries | At least 2 replicas (ADR-004) |
+| DMS Service | Browsing, submission and creating users fail (`503`); deliveries fail with transient errors | Submissions are rejected cleanly, nothing is stored; deliveries back off 1/5/15 min | Up to 4 attempts in ~21 minutes, then "retries exhausted"; a longer outage needs a re-run (R2-3) |
+| Auth Service | Login, refresh and user administration fail; existing access tokens keep working up to 15 min (APIM validates with cached JWKS) | Services cache service tokens until 5 min before expiry, so a short outage does not stop deliveries | At least 2 replicas (ADR-004) |
 | PostgreSQL | API returns `503`; workers throw | Function messages are not completed, so Service Bus redelivers them; at 10 deliveries they go to the DLQ | Dead-letter AF writes final statuses after the database is back; the alert fires |
-| Service Bus | Submission stores the job but cannot send | `202` is still returned; `queued_at` stays null | Timer AF re-sends after 2 minutes |
+| Service Bus | Submission stores the job but cannot send | `201` is still returned; `queued_at` stays null | Timer AF re-sends after 2 minutes |
 | Crash between commit and send | Job or pending task without a message | `sent_at` / `queued_at` stay null | Timer AF re-sends after 2 minutes (ADR-007, ADR-009) |
 | Event Grid delay or loss | A file is uploaded but not verified | Event Grid retries delivery for 24 h by default | If it never arrives, the deadline fails the tasks with "file was not uploaded"; the user can see this and re-submit |
 | Blob Storage | Uploads fail in the browser; Imp. AF / Delivery AF get transient errors | The browser retries blocks; workers rely on redelivery and backoff | Upload resumes with a fresh SAS before the deadline |
@@ -763,29 +779,32 @@ An outline with rough estimates; each item gets a full walkthrough after Release
 
 **Access matrix**
 
-| Action | Anonymous | Viewer of the team | Uploader of the team | Submitter of the job | Admin | Service clients |
-|---|---|---|---|---|---|---|
-| Sign up, log in | Yes | – | – | – | – | – |
-| Browse destinations | – | Sees the team, cannot select it | Yes | – | – | – |
-| Submit to a destination | – | No (`403`) | Yes | – | – | – |
-| See a job | – | If any destination binder is readable | Same | Yes | – | – |
-| Download a file | – | If one of **the file's** destinations is readable (S5) | Same | Same rule | – | – |
-| Delete a file everywhere | – | `404` | `404` | Yes | – | `dms-service`, only when the deleting DMS user is the submitter |
-| Manage DMS data and enabled teams | – | – | – | – | Yes | – |
-| Act on behalf of a user in the DMS | – | – | – | – | – | `docbridge-api`, `docbridge-workers` |
+| Action | Anonymous | Team member | Submitter of the job | Admin | Service clients |
+|---|---|---|---|---|---|
+| Log in | Yes | – | – | – | – |
+| Change own password | – | Yes | Yes | Yes | – |
+| Browse destinations | – | Own teams with DocBridge enabled | – | – | – |
+| Submit to a destination | – | Own teams with DocBridge enabled, otherwise `403` | – | – | – |
+| See a job and its tasks | – | If a member of at least one destination team | Yes | – | – |
+| Download a file | – | If a member of at least one team **the file** was sent to (S5) | Same rule | – | – |
+| Delete a file everywhere | – | `404` | Yes | – | `dms-service`, only when the deleting user is the submitter |
+| Manage users, teams, membership and the DocBridge flag | – | – | – | Yes | `auth-service`: only the teams of a user being created |
+| Deliver and remove documents in the DMS | – | – | – | – | `delivery-worker` |
+
+An admin has no access to jobs and files through the admin role; for that they must be a member of the team.
 
 **Rules**
-- Every endpoint except sign-up, login, refresh and JWKS requires a JWT, checked at APIM and again in the service (ADR-005).
-- "Not yours" is always `404`, never `403`, for jobs, files and downloads, so existence is not revealed (JS-7, ADR-012, ADR-015). The only `403` is a submission to a visible destination where the user is a viewer.
+- Every endpoint except login, refresh and JWKS requires a JWT, checked at APIM and again in the service (ADR-005).
+- "Not yours" is always `404`, never `403`, for jobs, files and downloads, so existence is not revealed (JS-7, ADR-012, ADR-015). Destinations answer `403`, both when browsing and at submission, with the same body whether the destination does not exist or belongs to another team.
 - Sensitive data: documents (clinical), credentials, refresh tokens, file names. Documents never pass through our HTTP services; only IDs and statuses go through queues and SignalR (ADR-007, ADR-013).
-- Upload SAS: create and write on one blob, HTTPS, until deadline + 15 min. Download SAS: read on one blob, 5 minutes, logged. Both are user delegation SAS: no storage account key exists in any configuration (ADR-008, ADR-015).
+- Upload SAS: create and write on one blob, HTTPS, until deadline + 15 min. Download SAS: read on one blob, 120 seconds, logged. Both are user delegation SAS: no storage account key exists in any configuration (ADR-008, ADR-015).
 - Encryption at rest with customer-managed keys for staging, DMS documents and PostgreSQL (ADR-018); TLS everywhere.
 - Secrets live only in Key Vault, each readable by its own service identity (ADR-001). GitHub has no Azure secret (ADR-020).
 - Refresh tokens: hashed at rest, rotated, reuse revokes the family. JWT signing key: non-exportable in Key Vault.
 - Rate limits at APIM; login lockout in Auth Service.
 - Content Security Policy on the SPA (ADR-019).
 
-**Accepted risk: sign-up without email verification (S2).** Anyone who knows the email of a DMS account that has not signed up yet can sign up first and get that user's DMS permissions. Mitigations in Release 1: DMS accounts exist only when an admin creates them; a DMS account can be linked once (`ux_users_dms_user`), so the real user's own sign-up fails and gets reported; the admin UI shows when each account was linked; every sign-up is logged with its IP; admins can deactivate a user. Recommended follow-up: email verification at sign-up (see §8).
+**Users and passwords.** There is no public registration: only an administrator creates users, so nobody can claim an account by knowing an email. Accepted consequence: the administrator knows the first password until the user changes it; every creation, change and reset is in `auth_audit`. Disabling a user revokes their sessions; an access token already issued works for up to 15 minutes. Deliveries they already submitted finish while they remain a member of the team.
 
 ### 7.4 Testing
 
@@ -805,15 +824,16 @@ Release 1 covers unit and integration tests (S7). Each step's estimate includes 
 - Claim and lease: a crashed delivery (lease expires) is taken over; the attempts limit holds.
 - Retries: transient DMS errors from a fake DMS → backoff messages are scheduled → "retries exhausted" after 4 attempts; permanent errors fail at once.
 - Timer AF: deadline, re-queue of unsent jobs, tasks and removals, retention purge.
-- Integrity: a blob overwritten after verification → `412` → failed; a checksum mismatch at delivery removes the delivered document.
+- Integrity: a blob overwritten after verification → `412` → failed; bytes that do not match the checksum → `422` from the DMS, the task fails and no document is stored.
 - Deletion: delete before upload, during delivery and after delivery; the DMS callback from the submitter and from another user.
-- Access: viewer submission `403`, other team's job / file / download `404`, delete by non-submitter `404`.
-- Auth: sign-up rules (no account, already linked, no enabled team), refresh rotation and reuse detection, expired and tampered JWT rejected by each service.
+- Access: submission to another team, to a team without DocBridge, and to a folder of another binder `403`; other team's job / tasks / download `404`; a file sent to two teams downloads for members of either; delete by non-submitter `404`.
+- Submission: the same `Idempotency-Key` twice creates one job; `uploads` keeps the order of `files`.
+- Auth: creating a user with teams, repeating it after a DMS failure, disabled user, password change and reset revoke sessions, refresh rotation and reuse detection, expired and tampered JWT rejected by each service.
 - Dead-letter AF: a message dead-lettered on each queue ends with a final status.
 
 **Manual verification before the pilot**
 - Upload of a 1 GB file; close the tab mid-upload and resume before the deadline.
-- Admin UI: create a team, members and binders; delete a delivered document in the DMS and see the job update.
+- Admin UI: create a team with DocBridge enabled, a user in it, and binders; log in as that user and change the password; delete a delivered document in the DMS and see the job update.
 - A full batch of 100 files × 20 destinations in dev, watching queue lengths and DMS load.
 
 **Moved to Release 2 (R2-8)**: Playwright E2E for US-1..US-5 and load tests for the DoD performance targets.
@@ -821,13 +841,13 @@ Release 1 covers unit and integration tests (S7). Each step's estimate includes 
 ### 7.5 Launch
 
 - **Data migration.** None: DocBridge is a new system. The EF Core migration bundles create the three databases; the dev environment gets seed data, prod gets only the admin bootstrap.
-- **Feature flag.** The DocBridge-enabled teams list (ADR-016) is the flag: a team that is not enabled does not see DocBridge, and its users cannot sign up.
+- **Feature flag.** `teams.docbridge_enabled` in the DMS (ADR-016) is the flag: a team without it does not appear in the destination browser, and submissions to it are rejected.
 - **Rollout.**
   1. Deploy to dev; manual verification (§7.4).
   2. Deploy to prod (approval in GitHub); enable **one pilot team**.
   3. After one week with no open alerts and the DoD metrics in range, enable 25% of teams.
   4. Then enable 100% of teams and review the metrics against the DoD.
-- **Rollback.** Container Apps: re-activate the previous revision. Functions: redeploy the previous package from the pipeline. Migrations are backward compatible (ADR-020), so old code runs on the new schema. To stop new usage without a deploy: disable teams in `/admin`; jobs already submitted finish.
+- **Rollback.** Container Apps: re-activate the previous revision. Functions: redeploy the previous package from the pipeline. Migrations are backward compatible (ADR-020), so old code runs on the new schema. To stop new usage without a deploy: turn the DocBridge flag off for the teams in `/admin`; jobs already submitted finish.
 - **Monitoring and alerts (step 33).**
 
 | Alert | Threshold | DoD link |
@@ -835,7 +855,7 @@ Release 1 covers unit and integration tests (S7). Each step's estimate includes 
 | Dead-letter queue not empty | Any DLQ > 0 for 5 min | Reliability: no silent failure |
 | Delivery failure rate | > 0.1% of finished tasks over 24 h (excluding user-caused reasons: not uploaded, deleted) | Reliability: ≤ 0.1% |
 | Submission latency | p99 > 500 ms over 15 min | JS-3 |
-| Destinations latency | p95 of `GET /teams` > 1 s over 15 min | JS-1 |
+| Destinations latency | p95 of `GET /dms/v1/teams` > 1 s over 15 min | JS-1 |
 | Stuck work | Pending tasks older than 30 min, or unqueued jobs older than 10 min | Reliability: every task ends |
 | Availability | Availability test on `/api` < 99.9% monthly | Availability 99.9% |
 | Key Vault / CMK | Key access failures | Security |
@@ -846,10 +866,8 @@ Release 1 covers unit and integration tests (S7). Each step's estimate includes 
 
 | # | Question / risk | Impact | Owner |
 |---|---|---|---|
-| Q1 | Download rule: ADR-015 (destinations of the file) vs. JS-7 (any member of the submitter's team) | Step 26 | Client |
-| Q2 | Data residency: must documents stay in their region, and may file names be stored centrally? | R2-1, ADR-017 | Client |
-| Q3 | Email verification at sign-up (accepted risk, §7.3). Recommended as an early Release 2 addition (~2 days) | Security | Artyom |
-| Q4 | Upload deadline of 24 h: confirm with users that it is long enough for very large batches | Steps 14, 21 | Client |
-| Q5 | API Management tier: Standard v2 with VNet integration is proposed; confirm cost and the private networking setup | Step 2 | Artyom |
+| Q1 | Data residency: must documents stay in their region, and may file names be stored centrally? | R2-1, ADR-017 | Client |
+| Q2 | Upload deadline of 24 h: confirm with users that it is long enough for very large batches | Steps 14, 21 | Client |
+| Q3 | API Management tier: Standard v2 with VNet integration is proposed; confirm cost and the private networking setup | Step 2 | Artyom |
 | R1 | DoD performance targets are not load-tested before the pilot (S7) | The pilot may find capacity issues | Mitigated by the staged rollout and alerts; load tests in R2-8 |
-| R2 | One engineer, no contingency in 91.5 days | Schedule | Track per step; re-plan at the end of US-2 |
+| R2 | One engineer, no contingency in 90.5 days | Schedule | Track per step; re-plan at the end of US-2 |

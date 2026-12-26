@@ -57,7 +57,7 @@ Specifics of the decision:
 - **In the browser.** The client hashes each file with an incremental SHA-256 library in a Web Worker, so the UI stays responsive (JS-2). The hash is part of the submission (ADR-008).
 - **After upload.** Imp. AF reads the blob as a stream, calculates its SHA-256, and compares it with the submitted hash, together with the size and the type by content (ADR-008). It records the result and the blob's ETag. A mismatch fails the file's tasks with the reason "file failed verification: checksum mismatch" (ADR-009).
 - **No change after verification.** Delivery AF reads the blob only with the ETag recorded at verification (`If-Match`). If the blob was overwritten after verification, the read fails and the task fails with the reason "file changed after verification". A second upload event for an already verified file is treated the same way.
-- **During delivery.** Delivery AF calculates the SHA-256 while it streams the file to the DMS and compares it at the end. On a mismatch it removes the document it just delivered and fails the task.
+- **During delivery.** Delivery AF calculates the SHA-256 while it streams the file to the DMS and sends the submitted hash with it. The DMS calculates the hash of the bytes it received and rejects the document before storing it if the two differ. Delivery AF then fails the task; there is nothing to remove.
 - **Recorded per task.** Each task stores the submitted hash, the hash calculated at delivery and the result of the comparison. This is the integrity result shown on each delivered file (JS-8, US-3).
 
 We knowingly accept the time it takes to hash large files in the browser and the cost of reading each file again on every delivery.

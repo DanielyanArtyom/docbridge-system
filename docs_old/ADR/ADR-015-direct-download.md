@@ -58,13 +58,13 @@ It is the only option that keeps bytes off our servers (JS-7) while the access c
 
 Specifics of the decision:
 
-- **Who may download.** A user may download a file if they have access to at least one destination of that file. DocBridge reads this from the DMS API, as it does when it decides which jobs a user sees (JS-6). The rule is per file, not per job: a job can send different files to different teams, and a user on one team must not get another team's file.
+- **Who may download.** A user may download a file if they are a member of at least one team the file was sent to, even if it was also sent to other teams. This applies to the submitter too. DocBridge reads the user's teams from the DMS API, as it does when it decides which jobs a user sees (JS-6). The rule is per file, not per job: a job can send different files to different teams, and a user on one team must not get another team's file.
 - **404 for everything else.** A user without access, a file that does not exist, and a file already deleted from staging all get the same 404.
-- **Narrow SAS.** A user delegation SAS (ADR-008) with read permission on one blob, HTTPS only, valid for 5 minutes. It sets `Content-Disposition` so the browser saves the file under its original name.
+- **Narrow SAS.** A user delegation SAS (ADR-008) with read permission on one blob, HTTPS only, valid for 120 seconds. It sets `Content-Disposition` so the browser saves the file under its original name.
 - **Audit trail.** Every issued download URL is logged with the user, the file, the job and the time.
 - **After retention.** When Timer AF deletes staged files 30 days after the job completes (ADR-011), downloads return 404. The delivered copies remain in the DMS.
 
-We knowingly accept that a download URL works for anyone who holds it during its 5 minutes, and that a started download cannot be stopped.
+We knowingly accept that a download URL works for anyone who holds it during its 120 seconds, and that a started download cannot be stopped.
 
 ## Ratified by
 

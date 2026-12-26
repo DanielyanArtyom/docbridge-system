@@ -10,7 +10,7 @@
 
 The client already runs a document management system (DMS): a permission-controlled store of teams, binders, folders and documents. It is their core product and it keeps running as is. DocBridge is a new system, written from scratch, that improves the DMS from the outside: it takes a set of files, distributes them to many destinations in a single action, and delivers them into the DMS through its API.
 
-The DMS owns the teams, binders and folders. DocBridge owns jobs, tasks and staged files. A user must sign up, log in and receive a JWT. Two security requirements apply to the whole system: no credentials, API keys or secrets may appear in source code (they are injected at runtime through environment variables or a secrets manager), and every API endpoint must reject unauthenticated requests. Each service owns its own storage, with no cross-service joins.
+The DMS owns the teams, binders and folders. DocBridge owns jobs, tasks and staged files. A user, created by an administrator, must log in and receive a JWT. Two security requirements apply to the whole system: no credentials, API keys or secrets may appear in source code (they are injected at runtime through environment variables or a secrets manager), and every API endpoint must reject unauthenticated requests. Each service owns its own storage, with no cross-service joins.
 
 ## Decision required
 
@@ -40,7 +40,7 @@ DocBridge is a single deployable that contains the API, authentication and job h
 
 ### 3. Separate services: Auth Service, DocBridge API, and the existing DMS Service
 
-Auth Service handles sign-up, login and JWTs. DocBridge API handles submissions, job statuses and downloads. The DMS Service stays what it is. Each service owns its own storage and other services read its data only through its API.
+Auth Service handles users, login and JWTs. DocBridge API handles submissions, job statuses and downloads. The DMS Service stays what it is. Each service owns its own storage and other services read its data only through its API.
 
 | Pros | Cons |
 |---|---|

@@ -12,7 +12,7 @@ Task statuses update automatically, without reloading the page (JS-4, US-3). Blu
 
 Statuses are changed by workers on Azure Functions: Creator AF, Imp. AF, Delivery AF, Timer AF and Dead-letter AF (ADR-003, ADR-009, ADR-014), and by DocBridge API when a file is deleted (ADR-012). The HTTP services run on Container Apps (ADR-004) behind API Management (ADR-005).
 
-The system serves 200 concurrent users. A user may see only the jobs of binders they can access, including teammates' jobs (JS-6), so a status update must reach only users who may see that job. The DocBridge database is the source of truth for every status (ADR-009).
+The system serves 200 concurrent users. A user may see only their own jobs and the jobs with a destination in their teams, including teammates' jobs (JS-6), so a status update must reach only users who may see that job. The DocBridge database is the source of truth for every status (ADR-009).
 
 ## Decision required
 
@@ -70,7 +70,7 @@ Specifics of the decision:
 - **Connection.** The client calls a negotiate route on DocBridge API through the Gateway, with its JWT. The API returns the SignalR Service URL and an access token bound to the user ID. The WebSocket then connects straight to SignalR Service, not through API Management.
 - **Groups per job.** The client asks DocBridge API to subscribe to the jobs it shows. The API checks the same access rule as for reading the job (JS-6) and adds the connection to the group of each allowed job. A user without access is never added, so updates never leak to them.
 - **Publishers.** Every component that changes a task status publishes it to the job's group after its database commit: Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF (ADR-014), and DocBridge API when a file is deleted (ADR-012). All of them change statuses (ADR-009), not only Delivery AF as earlier versions of Blueprint §5 showed.
-- **Content.** A message carries the task ID, the new status and the failure reason, never file contents. The client recalculates the aggregate job status from the tasks (ADR-009).
+- **Content.** A message carries the task ID, the new status and the failure reason, never file contents. The client loads tasks page by page, so it does not calculate the aggregate job status itself: it re-reads the counts and the status from DocBridge API, at most once every 2 seconds (ADR-009).
 - **Best effort.** The database is the source of truth. A message lost during a disconnect does not matter: after every connect or reconnect, the client reloads the job's state from DocBridge API.
 
 We knowingly accept another Azure-specific service and its cost, and an emulator for local runs.

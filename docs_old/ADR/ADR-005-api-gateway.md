@@ -12,7 +12,9 @@ The client (SPA) calls two HTTP services: Auth Service and DocBridge API (ADR-00
 
 The Gateway decides which service gets a request. Two roles are kept apart: the Gateway picks the service, Container Apps ingress picks the replica.
 
-Every API endpoint must reject unauthenticated requests (§3 Security). Auth Service is the only service that holds the JWT signing key; every other component verifies tokens with the public key only (ADR-001). Sign-up and login are the only endpoints that a user without a token may call, which makes them the target for password guessing and sign-up abuse.
+Every API endpoint must reject unauthenticated requests (§3 Security). Auth Service is the only service that holds the JWT signing key; every other component verifies tokens with the public key only (ADR-001). Users are created by an administrator, so there is no public sign-up (ADR-016). Login is the only endpoint where a user without a token sends a password, which makes it the target for password guessing. Refreshing a session relies on the refresh cookie, and the signing keys are public.
+
+The SPA also calls the DMS Service through the Gateway: to browse teams, binders and folders (US-1) and from its admin section. The DMS routes that only DocBridge API, Auth Service and the workers use are not published.
 
 File bytes do not pass through the Gateway: the client uploads files straight to Blob Storage with pre-signed URLs and downloads them directly from storage (§5, JS-7). The Gateway carries only small JSON requests for 200 concurrent users, and it must meet the 99.9% availability target.
 
@@ -31,7 +33,7 @@ A managed API gateway; routing, JWT validation, rate limiting and CORS are set a
 | Pros | Cons |
 |---|---|
 | JWT validation is a built-in policy (`validate-jwt`) that reads the public key from Auth Service's key endpoint; no code of our own | No local emulator: in `docker compose` the client calls the services directly, so routing and rate limiting at the edge are tested only in the dev cloud environment |
-| Rate limiting per client or per IP is a built-in policy, which protects sign-up and login | Policies are written in APIM's own format, which adds to the vendor lock-in accepted in ADR-002 |
+| Rate limiting per client or per IP is a built-in policy, which protects login | Policies are written in APIM's own format, which adds to the vendor lock-in accepted in ADR-002 |
 | Routing, CORS and request size limits live in one place instead of in every service | Tiers differ a lot in price, networking and SLA; the tier must be chosen with care |
 | Managed service with an SLA; no gateway instances of our own to run, patch or scale | One more hop on every request |
 | Managed Identity and Key Vault references for any secret the Gateway needs (ADR-002) | |
@@ -75,8 +77,8 @@ API Management is the only option that does all three Gateway jobs without code 
 
 Specifics of the decision:
 
-- The `validate-jwt` policy applies to every operation except sign-up and login. The Gateway reads the public key from the key endpoint of Auth Service; it never holds the signing key (ADR-001).
-- Sign-up and login get a strict rate limit per IP address; all other operations get a rate limit per user.
+- The `validate-jwt` policy applies to every operation except login, token refresh and the public signing keys. The Gateway reads the public key from the key endpoint of Auth Service; it never holds the signing key (ADR-001).
+- Login gets a strict rate limit per IP address; all other operations get a rate limit per user.
 - The services keep validating the JWT themselves (ADR-001). The Gateway is the first line, not the only one, so a request that reaches a service some other way is still rejected.
 - The services accept traffic only from the Gateway. How that is enforced (internal Container Apps ingress with network integration, or IP restrictions) depends on the API Management tier.
 - The tier must have an SLA of at least 99.9%, which rules out the Developer tier.

@@ -59,12 +59,13 @@ Recording the deletion first and removing copies through a queue is the only opt
 Specifics of the decision:
 
 - **Staged-file route.** Only the job's submitter may delete its files: the user ID in the JWT must match the job's submitter. Anyone else gets 404, so the file's existence is not revealed.
-- **DMS route.** The DMS Service calls a separate DocBridge API route with a service token, not a user JWT. Auth Service issues the token to the DMS Service through the OAuth client-credentials flow, with a role that allows only this route. The request names the delivered document and the DMS user who deleted it.
+- **DMS route.** The DMS Service calls a separate DocBridge API route with a service token, not a user JWT. Auth Service issues the token to the DMS Service through the OAuth client-credentials flow, with a scope that allows only this route. The request names the delivered document and the user who deleted it; the user ID is the same in both services (ADR-016).
   - If that user is the job's submitter, DocBridge removes the file everywhere.
   - If not, DocBridge records only that this one copy was removed in the DMS. The DMS owns its documents, so the copy is gone either way.
 - **Mark first.** Under the job row lock (ADR-009), the file is marked deleted, its awaiting and pending tasks fail with the reason "file deleted", and one removal message is stored per copy: the staged blob and each completed delivery. Completed tasks keep their status (US-5); their copies are marked as removed once removal succeeds.
 - **Tasks in flight.** Delivery AF checks the file's state before it marks a task completed. If the file was deleted meanwhile, it removes the document it just delivered and marks the task failed with "file deleted".
 - **Removal worker.** Removal messages go to a Removals queue handled by Delivery AF, which already has the DMS client, the region routing, the throughput cap (ADR-007) and the retry rules (ADR-014).
+- **Permission to remove a copy.** Delivery AF calls the DMS with the `documents:delete` scope, which covers only documents delivered by DocBridge. The submitter's membership is not checked: they may have left the team since.
 - **DMS document ID.** To remove a delivered copy, Delivery AF stores the DMS document ID returned on delivery with each completed task.
 - **Late uploads.** A SAS may still be valid after its file was deleted. Imp. AF deletes any blob that arrives for a deleted file.
 - **Response.** Both routes answer `202 Accepted`. The removal state of each copy is visible on the job.

@@ -17,7 +17,7 @@ What DocBridge storage has to handle:
 
 - **Volume.** 90,000 deliveries per day means 90,000 task rows per day. Each task moves through up to five statuses (awaiting upload → pending → in-progress → completed / failed), and a single submission creates up to 2,000 tasks at once.
 - **Atomic state changes.** Creator AF and Imp. AF race: a task goes on the Tasks queue only when the task exists and its file is verified, whichever happens last (Blueprint §2 Task lifecycle). This needs transactions or conditional updates, so that a task is queued exactly once.
-- **Queries.** A user sees the jobs whose destinations are in binders they can access, including teammates' jobs (JS-6). Each job shows an aggregate status derived from its tasks (JS-4). Past jobs remain visible with the final status and failure reason of every delivery.
+- **Queries.** A user sees the jobs they submitted and the jobs with a destination in their teams, including teammates' jobs (JS-6). Each job shows an aggregate status derived from its tasks (JS-4). Past jobs remain visible with the final status and failure reason of every delivery.
 
 All configuration comes from environment variables or a secrets manager, no secrets appear in source code, and every service must run locally with `docker compose` (§3). The availability target is 99.9%.
 
@@ -94,7 +94,7 @@ Specifics of the decision:
 - Auth Service and DocBridge each get their own database. The two databases may share one Flexible Server to save cost, but each service connects with its own Managed Identity, mapped to a database role that has rights only on its own database. This keeps the least-privilege split of ADR-001: DocBridge cannot read credentials, and Auth Service cannot read jobs.
 - DocBridge API and the DocBridge workers (ADR-003) share the DocBridge database: they are one service in the sense of ADR-001.
 - In the cloud, services connect through Microsoft Entra authentication, so no database password exists. Locally, the PostgreSQL container uses a password from an environment variable.
-- Code uses only standard PostgreSQL features, without Azure-specific extensions, so that portability holds.
+- Code uses only standard PostgreSQL features, without Azure-specific extensions, so that portability holds. `citext` (case-insensitive email in Auth DB) is allowed: it ships with PostgreSQL itself.
 
 We knowingly accept that the database provider is not first-party Microsoft tooling, unlike the rest of the stack, and that a higher SLA through a standby server costs roughly twice as much.
 
