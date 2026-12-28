@@ -8,7 +8,7 @@
 
 ## Context
 
-The system has three parts, and we build all of them: authentication, the document platform (DMS) and DocBridge, which delivers batches of files into the DMS. There are no external systems.
+The system has three parts, and we build all of them: authentication, the Document Management System (DMS) and DocBridge, which delivers batches of files into the DMS. There are no external systems.
 
 The parts differ in nature. Authentication holds the most sensitive secrets: the passwords and the JWT signing key. The DMS holds teams, binders, folders and documents, and decides who may access them. DocBridge processes up to 2,000 deliveries per batch and files of up to 1 GB, so its load comes in spikes.
 
@@ -61,8 +61,8 @@ Every entity has exactly one owner. Other services keep only what is listed here
 
 | Entity | Owner | What the other services keep |
 |---|---|---|
-| User, password, sessions | Auth Service | DMS and DocBridge: the user ID only |
-| Organization, region, team, team membership, "DocBridge enabled" flag of a team | DMS Service | DocBridge: the team ID and region of each destination |
+| User, role, password, sessions | Auth Service | DMS: the user ID only. DocBridge: the user ID, and the name of the submitter at the moment of submission, for the job history |
+| Organization, region, team, team membership, "DocBridge enabled" flag of a team | DMS Service | DocBridge: the team ID and region of each destination, and the team name at the moment of submission, for the job history |
 | Binder, folder | DMS Service | DocBridge: the ID, and the name at the moment of submission, for the job history |
 | Document (a file after delivery) | DMS Service | DocBridge: the document ID |
 | Job, task, statuses and failure reasons | DocBridge Service | DMS: the task ID on the document, so a repeated delivery does not create a second copy |
@@ -75,20 +75,23 @@ Only the calls listed here may appear on the diagrams and in the TDD. All API ca
 | From | To | Why | On whose behalf |
 |---|---|---|---|
 | Client | Auth Service | Sign in, refresh the session, change the password; manage users (administrator) | User |
-| Client | DMS Service | Browse teams, binders and folders; manage teams, members, binders and folders (administrator) | User |
+| Client | DMS Service | Browse teams, binders and folders; create and rename teams, binders and folders, manage team members (administrator) | User |
 | Client | DocBridge API | Submit a job, change its destinations, read jobs and statuses, get upload and download links | User |
 | Client | Staging (Azure Blob) | Upload and download file content directly | Short-lived SAS link |
 | Client | SignalR Service | Receive status updates | User |
 | Auth Service | DMS Service | Add a new user to the teams chosen by the administrator | Service |
 | DocBridge API | DMS Service | Ask whether the user may use these destinations, and which teams the user is in. The DMS decides, DocBridge only asks | User |
+| Gateway | Auth Service | Get the public keys that verify a JWT | Service |
+| DMS Service | Auth Service | Get the same public keys: calls from Auth Service, DocBridge API and Delivery AF reach the DMS past the Gateway | Service |
 | Delivery AF | Auth Service | Get a service token | Service |
 | Delivery AF | DMS Service | Deliver a file | Service, naming the submitter |
 
 ### Specifics
 
 - **The DMS decides access, DocBridge only asks.** DocBridge API asks at submission, so that a request sent past the interface is rejected before anything is uploaded. The DMS checks again when it stores the document, because the user may have left the team in between.
+- **Auth Service owns the administrator role.** It puts the role in the JWT, and the Gateway checks it on every admin request. The role gives management only: access to jobs and files is still decided by team membership.
 - **Teams, binders and folders are served only by the DMS.** The client reads them from the DMS through the Gateway. DocBridge API has no routes for them.
-- **Names in the job history are a deliberate copy.** DocBridge stores the names of binders and folders at the moment of submission, so an old job stays readable after a rename. They are never used to decide access.
+- **Names in the job history are a deliberate copy.** DocBridge stores the names of teams, binders and folders and the name of the submitter at the moment of submission, so an old job stays readable after a rename. The name of the submitter comes from the JWT, so DocBridge does not call Auth Service for it. They are never used to decide access.
 - **Creating a user spans two services.** Auth Service stores the user, then adds them to their teams in the DMS. The user can sign in only after both steps succeed.
 - **Dependencies go one way in Release 1.** The DMS never calls DocBridge. The only exception comes in Release 2 with file deletion: the DMS will tell DocBridge that a document was deleted.
 

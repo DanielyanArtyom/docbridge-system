@@ -4,7 +4,7 @@
 |---|---|
 | Document Type | Blueprint |
 | Status | Draft |
-| Last Updated | 26.12.2026 |
+| Last Updated | 28.12.2026 |
 
 ### Change Log
 
@@ -16,12 +16,16 @@
 | 4 | Added US-7 Change destinations and the task status "cancelled" | 26.12.2026 | Artyom |
 | 5 | Data ownership and calls between services moved from §5 to ADR-001; user flows checked against the previous Blueprint | 26.12.2026 | Artyom |
 | 6 | Added diagrams of the user flows US-1 to US-7 | 26.12.2026 | Artyom |
+| 7 | Auth Service puts the role of the user in the JWT, the Gateway checks it (§5.2, US-1, US-2); simplified the diagrams of the user flows | 28.12.2026 | Artyom |
+| 8 | A hospital is a team; administrator role; automatic region; delivery failure rate counts only system failures; load and availability are design targets; no deletion of teams, binders and folders; name of the submitter in jobs | 28.12.2026 | Artyom |
+| 9 | Proofreading: consistent terms and retry count, job statuses, upload deadline of 24 hours, Out of scope, JS-9 and JS-10, risk of large files | 28.12.2026 | Artyom |
+| 10 | Explained the name Imp. AF | 28.12.2026 | Artyom |
 
 ---
 
 ## 1. Problem Statement
 
-Clinical trial coordinators routinely need to upload the same set of documents to many destinations at once — for example, 10 regulatory documents that must land in 15 different team binders across 5 hospitals.
+Clinical trial coordinators routinely need to upload the same set of documents to many destinations at once — for example, 10 regulatory documents that must land in 15 different binders across 5 hospitals, where each hospital is a separate team.
 
 ### Current State
 
@@ -51,21 +55,21 @@ As the number of documents, hospitals, and destinations grows, manual work incre
 A tool that lets a user:
 
 1. Select multiple files in a single session
-2. Map each file to one or more destinations (teams, binders, folders)
+2. Map each file to one or more destinations (binders or folders of different teams)
 3. Submit the whole batch in one action
 4. Track the progress of every individual upload
 5. Know exactly which uploads succeeded and which failed
 
-DocBridge is a standalone web application that delivers files into the document platform through its API.
+DocBridge is a standalone web application that delivers files into the Document Management System (DMS) through its API.
 
 ## 2. Context
 
-The client builds software for managing clinical trial documentation. DocBridge sits in front of the document platform (DMS), an electronic document management system. Access is team-based: users only see and act on resources belonging to teams they are members of.
+The client builds software for managing clinical trial documentation. DocBridge sits in front of the DMS, where the documents are kept. Access is team-based: users only see and act on resources belonging to teams they are members of.
 
-There are no external systems. We build all three parts ourselves:
+There are no external systems. We build all three parts ourselves. DocBridge is the name of the whole product; one of its services is DocBridge Service:
 
 - **Auth Service**: who the user is
-- **DMS Service**: the document platform, with its teams, binders, folders and documents
+- **DMS Service**: teams, binders, folders and documents, and who may access them
 - **DocBridge Service**: bulk delivery of files into the DMS
 
 Documents are organized into a hierarchy:
@@ -79,36 +83,50 @@ Organization
                           └── Document
 ```
 
-The DMS is designed to be deployed per region, and the region is carried on every destination, so routing can be added without a data migration. Release 1 runs a single deployment and works with one organization.
+The DMS is designed to be deployed per region, and the region is carried on every destination, so routing can be added without a data migration. Release 1 runs a single deployment and works with one organization, so the region of a team is set automatically.
 
 ### Key Terminologies
 
 | Term | Definition |
 |---|---|
-| Organization | A client company; the top level of the hierarchy |
+| Organization | A client company that has several hospitals, for example an insurance company with 5 hospitals; the top level of the hierarchy |
 | Region | Where a team's documents are stored (US, EU) |
-| Team | A group of users who work together in the system |
-| Binder | A managed collection of documents, containing folders and their files |
-| Folder | Separate section which contains teams files |
+| Team | A hospital of the organization: the users who work there together in the system |
+| Administrator | A user with the administrator role: manages users, teams, binders and folders. The role gives no access to jobs and files |
+| Binder | A managed collection of documents of one team; holds documents directly and in folders |
+| Folder | A section inside a binder or inside another folder |
 | Document | A file that lives in the DMS hierarchy; before delivery it is called a "file" |
-| Destination | A place where a file is delivered: a team's binder or a nested folder inside it |
+| Destination | A place where a file is delivered: a team's binder or any folder inside it |
 | Submission (batch) | A set of files with assigned destinations, sent by the user in a single action; each submission creates one job |
+| Submitter | The user who sent the submission |
 | Job | A collection of tasks created from a single submission |
 | Task | A single file-to-destination pair |
 | Delivery | Delivery of one file to one destination; a synonym for task |
-| Task lifecycle | **awaiting upload** (task created, its file has not yet arrived and been verified) → **pending** (file verified, task queued, no worker has picked it up yet) → **in-progress** (a worker has taken the task) → **completed** / **failed**; a task can also fail while awaiting upload. A task whose delivery has not started can be **cancelled** by the submitter (US-7) |
-| Aggregate job status | The status of the whole job, derived from the statuses of its tasks |
-| Checksum | A file's hash, recorded on upload and verified on delivery to confirm the file arrived intact |
-| Staging | Temporary encrypted storage of files in blob storage between submission and delivery; files are removed according to the retention policy |
+| Task lifecycle | **awaiting upload** (task created, its file has not yet arrived and been verified) → **pending** (file verified, task queued, no worker is delivering it; a task also returns here between retries) → **in-progress** (a worker has taken the task) → **completed** / **failed**; a task can also fail while awaiting upload. A task whose delivery has not started can be **cancelled** by the submitter (US-7) |
+| Aggregate job status | The status of the whole job, derived from its tasks. **In progress**: at least one task is not finished. The job completes when every task is completed, failed or cancelled, and its status becomes **completed** (no failures), **completed with failures** (some completed, some failed), **failed** (none completed, at least one failed) or **cancelled** (all cancelled). Cancelled tasks are ignored unless all tasks are cancelled |
+| Checksum | The SHA-256 hash of a file. The browser calculates it before submission; it is checked after the upload and again at delivery, to confirm the file arrived intact |
+| Staging | Temporary encrypted blob storage for uploaded files. A file stays there until 30 days after its job completes |
+| SAS link | A short-lived link that lets the browser upload or download one file in staging directly |
+| Worker | A background process that does one kind of work from a queue or on a schedule. Every worker is an Azure Function (AF) |
 
 ### Assumptions
 
-- No integrated systems, whole components will be created in our own way
-- Possible staging a file, to be able add or remove destinations later on
-- There is no user without any team. An administrator creates the user and assigns the teams at the same time; there is no public sign-up
-- Access is decided by team membership only: a member of a team can read and upload in all its binders. There are no roles and no permissions per binder in Release 1
-- Each worker works independtly, without blocking or affecting to others
-- User can download only his teams files: a file belongs to a team if it was sent to that team, even if it was also sent to others
+- There are no external systems to integrate with: we build all components ourselves
+- An uploaded file stays in staging, so its destinations can be added or removed later
+- There is no user without any team, except an administrator, who does not need one. An administrator creates the user and assigns the teams at the same time; there is no public sign-up
+- The only role is administrator. It allows managing users, teams, binders and folders, and appointing another administrator, but gives no access to the jobs and files of other users
+- Access is decided by team membership only: a member of a team can see all its binders and folders and send files to them through DocBridge. There are no roles inside a team and no permissions per binder in Release 1
+- Each worker works independently, without blocking or affecting the others
+- A user can download only the files of their teams: a file belongs to a team if it was sent to that team, even if it was also sent to others
+
+### Out of scope
+
+Release 1 does not include:
+
+- Opening or downloading documents from the DMS. A file can be downloaded only from staging, so not later than 30 days after its job completes
+- Deleting files, teams, binders and folders
+- Sending emails, for example with the first password
+- Signing in through an external identity provider
 
 ## 3. Definition of Done
 
@@ -122,10 +140,9 @@ Release 1 is done when:
 - The success metrics of Release 1 (§8) are met
 
 **Reliability**
-- Transient failures are retried at least 3 times before a delivery is marked as failed
+- Transient failures are retried 3 times (4 attempts in total) before a delivery is marked as failed
 - No delivery ends without a final status, and every failed one has a reason
-- The system sustains 90,000 deliveries per day and 200 concurrent users
-- The availability target of 99.9% is met
+- The system is designed for 90,000 deliveries per day, 200 concurrent users and 99.9% availability. These are design targets: Release 1 is accepted on the batch of 2,000 deliveries above, and the load test comes in Release 2
 
 **Security**
 - Every API endpoint except sign-in, session refresh and the public signing keys rejects unauthenticated requests
@@ -174,6 +191,14 @@ Release 1 is done when:
 
 **When** an auditor asks for proof that a delivered document is the one I submitted, **I want to** show a record that the files match, **so I can** give evidence instead of my word.
 
+### JS-9: Change destinations after submission
+
+**When** I notice that a submitted file has to go to another binder, or was sent to a wrong one, **I want to** add or remove its destinations, **so I can** fix the batch without uploading the file again.
+
+### JS-10: Give a new colleague access
+
+**When** a new colleague joins a hospital, **I want to**, as an administrator, create their account together with their teams, **so they can** start working right after the first sign-in.
+
 ## 5. High level design
 
 The system is three services: Auth, DMS and DocBridge. Which service owns which data, and which calls between them are allowed, is decided in [ADR-001](./ADRs/ADR-001-service-boundaries.md).
@@ -190,20 +215,20 @@ The system is three services: Auth, DMS and DocBridge. Which service owns which 
 |---|---|
 | Client (SPA) | One web app for users and administrators. Shows destinations, maps files to them, calculates a SHA-256 checksum of each file in the browser, submits the job, uploads files straight to staging and shows statuses in real time |
 | Static Web Apps | Serves the static files of the SPA |
-| API Management (Gateway) | Single public entry point for API requests. Validates the JWT, applies rate limits and CORS, and routes each request to the service that owns the data. Holds no business logic |
+| API Management (Gateway) | Single public entry point for API requests. Validates the JWT, and for admin requests the administrator role in it. Applies rate limits and CORS, and routes each request to the service that owns the data. Holds no business logic |
 
 **Auth Service**
 
 | Component | Responsibility |
 |---|---|
-| Auth Service | The only component that handles passwords. Signs users in, issues JWTs and service tokens, lets an administrator create and disable users, and lets a user change their own password. Does not know what a user may access |
-| Auth storage | Users, credentials and sessions |
+| Auth Service | The only component that handles passwords. Signs users in, issues JWTs that carry the role of the user, issues service tokens, lets an administrator create and disable users and appoint another administrator, and lets a user change their own password. Does not know what a user may access |
+| Auth storage | Users, their roles, credentials and sessions |
 
 **DMS Service**
 
 | Component | Responsibility |
 |---|---|
-| DMS Service | The only source of permissions. Serves the tree of teams, binders and folders, filtered by team membership. Lets an administrator manage teams, members, binders and folders. Receives delivered files, checks the submitter's access and the SHA-256 of the received bytes, then stores the document |
+| DMS Service | The only source of permissions. Serves the tree of teams, binders and folders, filtered by team membership. Lets an administrator create and rename teams, binders and folders, and manage team members. Receives delivered files, checks the submitter's access and the SHA-256 of the received bytes, then stores the document |
 | DMS storage | Teams, membership, binders, folders and document records, plus the document files |
 
 **DocBridge Service**
@@ -211,15 +236,15 @@ The system is three services: Auth, DMS and DocBridge. Which service owns which 
 | Component | Responsibility |
 |---|---|
 | DocBridge API | Accepts a submission: asks the DMS whether the user may use every destination, checks file types and sizes, stores the job, puts its ID in the Jobs queue and returns upload links. Accepts destination changes from the submitter, with the same checks. Serves jobs, statuses and download links. Never serves teams, binders or folders |
-| DocBridge storage | Jobs, files, tasks and integrity results |
+| DocBridge storage | Jobs with the name of the submitter, files, tasks and integrity results |
 | Azure Blob (staging) | Keeps uploaded files encrypted until 30 days after the job completes. The browser reaches it directly, but only with a short-lived link issued by DocBridge API |
 | Jobs queue | Holds job IDs until Creator AF picks them up |
 | Creator AF | Creates the tasks of a job, one per file–destination pair, including destinations added later |
 | Upload event queue | Holds "file has arrived" events from staging |
-| Imp. AF | Verifies an uploaded file against the submission (size, type, SHA-256), then queues its tasks. A mismatch fails the tasks of that file with a reason |
+| Imp. AF (Implementation Azure Function) | Verifies an uploaded file against the submission (size, type, SHA-256), then queues its tasks. A mismatch fails the tasks of that file with a reason |
 | Tasks queue | Holds task IDs, so each delivery is processed independently |
-| Delivery AF | Reads the file from staging, checks it and sends it to the DMS Service. Retries transient failures up to 3 times; permanent ones fail at once with a reason |
-| Timer AF | Fails the tasks of files that did not arrive before the upload deadline, re-queues jobs and tasks that were stored but never queued, and deletes staged files 30 days after the job completes |
+| Delivery AF | Reads the file from staging, checks it and sends it to the DMS Service. Retries a transient failure 3 times before the task fails; a permanent failure fails the task at once. Both give a reason |
+| Timer AF | Fails the tasks of files that did not arrive within 24 hours of the submission, re-queues jobs and tasks that were stored but never queued, and deletes staged files 30 days after the job completes |
 | Dead-letter queues and Dead-letter AF | Give every message that could not be processed a final status with a reason, so no failure is silent |
 | SignalR Service | Pushes status changes to the client. A user receives updates only for the jobs they may see |
 
@@ -228,12 +253,12 @@ The system is three services: Auth, DMS and DocBridge. Which service owns which 
 | Flow | Services | Covers |
 |---|---|---|
 | US-1: Sign in | Auth | Prerequisite for every story |
-| US-2: Set up teams and users | DMS, Auth | Prerequisite for JS-1 |
+| US-2: Set up teams and users | DMS, Auth | JS-10; prerequisite for JS-1 |
 | US-3: Browse destinations | DMS | JS-1 |
 | US-4: Distribute a batch of documents | DocBridge, DMS | JS-2, JS-3, JS-8 |
 | US-5: Track deliveries | DocBridge, DMS | JS-4, JS-5, JS-6, JS-8 |
 | US-6: Retrieve a file | DocBridge, DMS | JS-7 |
-| US-7: Change destinations | DocBridge, DMS | Assumption in §2: destinations can change while a file is staged |
+| US-7: Change destinations | DocBridge, DMS | JS-9 |
 
 File deletion is part of Release 2.
 
@@ -241,7 +266,7 @@ File deletion is part of Release 2.
 
 **Flow**
 1. The user enters the email and the password they received from the administrator.
-2. Auth Service checks them and issues a JWT, which the client sends with every request.
+2. Auth Service checks them and issues a JWT with the role of the user, which the client sends with every request.
 3. The user can change their password at any time. Auth Service then ends their other sessions.
 
 **Expected outcome**
@@ -253,12 +278,12 @@ A signed-in user can work with DocBridge. A wrong password or a disabled user is
 
 **Flow**
 1. The administrator signs in and opens the admin section.
-2. The administrator creates a team with its region and turns DocBridge on for it, then creates its binders and nested folders. The DMS Service stores them.
-3. The administrator creates a user: name, email, first password and at least one team. Auth Service stores the user and adds them to the teams in the DMS Service. The user can sign in only after both steps succeed.
-4. Later, the administrator can add the user to other teams, remove them from a team, set a new password or disable them. A user cannot be removed from their last team: to close access completely, the administrator disables the user.
+2. The administrator creates a team and turns DocBridge on for it, then creates its binders and nested folders. The DMS Service stores them and sets the region of the team automatically. Teams, binders and folders can be renamed later, but not deleted in Release 1.
+3. The administrator creates a user: name, email, first password and at least one team (an administrator can be created without a team). Auth Service stores the user and adds them to the teams in the DMS Service. The user can sign in only after both steps succeed.
+4. Later, the administrator can add the user to other teams, remove them from a team, set a new password, disable them or make them an administrator. A user cannot be removed from their last team: to close access completely, the administrator disables the user.
 
 **Expected outcome**
-Every new user belongs to at least one team and sees its binders right after the first sign-in. Only an administrator can open the admin section or call its API.
+Every new user, except an administrator, belongs to at least one team and right after the first sign-in sees the binders of their teams that have DocBridge enabled. Only an administrator can open the admin section or call its API: the Gateway checks the administrator role in the JWT on every admin request.
 
 ![US-2 flow](./Diagrams/us-2-set-up-teams-and-users.svg)
 
@@ -281,11 +306,11 @@ The user sees only the destinations of their teams, in under 1 second for up to 
 2. The user maps files to destinations (many-to-many) and submits the batch.
 3. DocBridge API asks the DMS Service whether the user may use every destination, and checks the file types and sizes. If any check fails, the whole batch is rejected.
 4. DocBridge API stores the job and confirms the submission in under 500 ms. The user can go on working in the app.
-5. DocBridge creates one task per file–destination pair. A task waits until its file is uploaded and verified.
+5. DocBridge Service creates one task per file–destination pair. A task waits until its file is uploaded and verified.
 6. The browser uploads the files directly to staging and shows the progress of each file. The tab must stay open until the upload ends.
-7. When a file arrives, DocBridge verifies it, and its tasks become ready for delivery.
-8. Each task is delivered independently, and transient failures are retried at least 3 times. The DMS Service checks the submitter's access again, verifies the checksum and stores the document.
-9. A task fails with a reason if its file does not arrive in time, fails verification or cannot be delivered. The other tasks are not affected.
+7. When a file arrives, DocBridge Service verifies it, and its tasks become ready for delivery.
+8. Each task is delivered independently, and transient failures are retried 3 times. The DMS Service checks the submitter's access again, verifies the checksum and stores the document.
+9. A task fails with a reason if its file does not arrive within 24 hours of the submission, fails verification or cannot be delivered. The other tasks are not affected.
 
 **Limits**
 Up to 100 files and 20 destinations per batch (2,000 tasks). PDF, DOCX, XLSX, PNG and JPG files up to 1 GB each.
@@ -298,12 +323,12 @@ The submission is confirmed in under 500 ms, regardless of the batch size. Every
 ### US-5: Track deliveries
 
 **Flow**
-1. The user opens the list of jobs. It shows active and past jobs that the user submitted or that have at least one destination in their teams. Cancelled destinations do not count.
+1. The user opens the list of jobs. It shows active and past jobs that the user submitted or that have at least one destination in their teams. Cancelled destinations do not count. Each job shows the name of its submitter, as it was at submission.
 2. The user opens a job. For each file and destination it shows the task status, the result of the integrity check, and the reason if the task failed.
 3. The statuses update in real time, without any action from the user.
 
 **Expected outcome**
-The user can see at a glance whether every file reached every destination. For every failure, they see which file, which destination and what went wrong.
+The user can see at a glance whether every file reached every destination. For every failure, they see which file, which destination and what went wrong. Whoever may see a job sees all of it, including its destinations in other teams; downloading a file has a stricter rule (US-6). Jobs and the results of integrity checks are not deleted and stay available after the files leave staging.
 
 ![US-5 flow](./Diagrams/us-5-track-deliveries.svg)
 
@@ -311,7 +336,7 @@ The user can see at a glance whether every file reached every destination. For e
 
 **Flow**
 1. The user opens a job and requests a download of a file.
-2. DocBridge API asks the DMS Service which teams the user is in, and checks that the file was sent to at least one of them. A cancelled destination does not give access.
+2. DocBridge API asks the DMS Service which teams the user is in, and checks that the file is verified and was sent to at least one of them. A cancelled destination does not give access.
 3. DocBridge API returns a short-lived link, and the browser downloads the file directly from staging.
 
 **Expected outcome**
@@ -322,7 +347,7 @@ Any member of a team the file was sent to can download it, including a file subm
 ### US-7: Change destinations
 
 **Flow**
-1. The user opens a job they submitted and selects a file that is still in staging or waiting to be uploaded.
+1. The user opens a job they submitted and selects a file that is verified and still in staging, or is waiting to be uploaded.
 2. **Add.** The user picks new destinations (see US-3). DocBridge API asks the DMS Service whether the user may use each of them, then adds new tasks to the same job. If the file is already verified, they are ready for delivery at once.
 3. **Remove.** The user removes a destination whose delivery has not started: its task is awaiting upload, or pending with no delivery attempt yet. The task becomes cancelled and stays in the job history.
 4. Adding a destination to a completed job makes it active again. The 30 days of staging are counted anew from the moment the job completes again.
@@ -332,7 +357,7 @@ Any member of a team the file was sent to can download it, including a file subm
 - DocBridge API enforces every rule itself, whatever the interface shows. If a delivery starts while the user is removing it, the request is rejected and the delivery goes on.
 - The limits of US-4 still apply to the whole job.
 - A delivered document cannot be taken back in Release 1. Deletion comes in Release 2.
-- A cancelled task is not a failure and does not count in the delivery failure rate. A job whose tasks are all cancelled is shown as cancelled.
+- A cancelled task is not a failure and is left out of the delivery failure rate completely. A job whose tasks are all cancelled is shown as cancelled.
 
 **Expected outcome**
 The submitter can send a staged file to more destinations without uploading it again, and stop a delivery that has not started. The job keeps the full history of the file.
@@ -360,7 +385,7 @@ Every decision is recorded as an ADR, with the alternatives that were weighed. T
 **Scope**
 
 - User creation by an administrator, login, and token-based sessions
-- Admin section for teams, members, binders, folders and users
+- Admin section: create and rename teams, binders and folders, manage team members and users
 - Destination browsing filtered by real team membership
 - Multi-file selection with direct-to-staging upload and per-file progress
 - File-to-destination mapping and one-action batch submission with instant acknowledgment
@@ -380,7 +405,7 @@ None external. Auth Service and the DMS Service are built as part of this releas
 |---|---|---|
 | Job submission latency | p99 < 500 ms regardless of batch size | Submission API response time |
 | No silent file loss | 0 undetected failures | Every failed task surfaces in the status view; dead-letter queue depth stays at 0 under normal operation |
-| Delivery failure rate | ≤ 0.1% under normal conditions | Failed tasks / total tasks over a rolling window |
+| Delivery failure rate | ≤ 0.1% under normal conditions | Tasks of verified files that failed because of the system / all finished tasks of verified files, over a rolling window. Files that were not uploaded or failed verification, access refusals and cancelled tasks are not failures; cancelled tasks are not in the total either |
 | Destination browser load time | < 1 s for users with ≤ 50 teams | Time to interactive on first browse |
 | Partial failure isolation | A failed task does not block the others | Integration test: kill one delivery, assert the others complete |
 | End-to-end pipeline | A full batch completes in local and cloud environments | Smoke test: N files × M destinations → all tasks completed |
@@ -391,7 +416,8 @@ None external. Auth Service and the DMS Service are built as part of this releas
 |---|---|
 | Fan-out spike: a single submission creating 2,000 tasks could overwhelm downstream processing | The queue absorbs the spike; workers scale horizontally and pull at their own pace |
 | Duplicate deliveries: queue redelivery could deliver the same file twice to the same destination | Workers and the DMS treat delivery as idempotent per task |
-| Abandoned upload: a user closes the tab mid-upload, leaving tasks whose files never arrive | An upload deadline fails exactly those tasks with a specific reason; tasks whose files did arrive complete normally |
+| Large files: a 1 GB file has to reach the DMS within the 240-second request limit of the hosting platform, which takes at least 4.2 MB/s | Test the delivery of a 1 GB file early, before the rest of the pipeline is built |
+| Abandoned upload: a user closes the tab mid-upload, leaving tasks whose files never arrive | An upload deadline of 24 hours fails exactly those tasks with a specific reason; tasks whose files did arrive complete normally |
 
 ### Release 2: Operational maturity
 
@@ -405,6 +431,7 @@ High-level only; details after Release 1 learnings.
 **Candidate themes**
 
 - Multi-region routing per destination
+- Load test against the design targets of §3
 - File deletion everywhere, including the delete request from the DMS to DocBridge
 - Job cancellation
 - Re-run of failed tasks in one action
