@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1110 1118" width="1110" height="1118" font-family="Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb347"/></marker><style>
+      .pub { fill: #3a3a3a; stroke: #b0b0b0; stroke-width: 1.5; }
+      .svc { fill: #1f3347; stroke: #3b78d8; stroke-width: 1.5; }
+      .sto { fill: #24412f; stroke: #3fbf7f; stroke-width: 1.5; }
+      .af  { fill: #2b2650; stroke: #7b61e8; stroke-width: 1.5; }
+      .ht  { fill: #ffffff; font-size: 16px; font-weight: 700; text-anchor: middle; }
+      .life { stroke: #5a5a5a; stroke-width: 1.5; stroke-dasharray: 6 6; }
+      .m  { fill: none; stroke: #e8e8e8; stroke-width: 1.8; marker-end: url(#a); }
+      .md { fill: none; stroke: #e8e8e8; stroke-width: 1.8; stroke-dasharray: 8 6; marker-end: url(#a); }
+      .mo { fill: none; stroke: #ffb347; stroke-width: 2.2; stroke-dasharray: 8 6; marker-end: url(#ao); }
+      .l  { fill: #e6e6e6; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .lo { fill: #ffb347; font-size: 13px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .note { fill: #26262b; stroke: #8a8a8a; stroke-width: 1.2; }
+      .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
+</style></defs>
+<rect width="1110" height="1118" fill="#141414"/>
+<text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-1: Sign in</text>
+<text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: enter credentials → get a JWT → change the password</text>
+<text x="1070" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer</text>
+<line class="life" x1="165" y1="170" x2="165" y2="966"/>
+<line class="life" x1="425" y1="170" x2="425" y2="966"/>
+<line class="life" x1="685" y1="170" x2="685" y2="966"/>
+<line class="life" x1="945" y1="170" x2="945" y2="966"/>
+<rect class="pub" x="70" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="165" y="146">User</text>
+<rect class="pub" x="330" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="425" y="146">Client (SPA)</text>
+<rect class="pub" x="590" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="685" y="146">Gateway</text>
+<rect class="svc" x="850" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="945" y="146">Auth Service</text>
+<rect x="16" y="552" width="1078" height="364" rx="8" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="30" y="572" style="text-anchor:start;font-weight:600">opt · The user changes the password</text>
+<path class="m" d="M165,244 H425"/>
+<text class="l" x="295" y="234">① Enters email and password</text>
+<path class="m" d="M425,298 H685"/>
+<text class="l" x="555" y="288">Sign in</text>
+<path class="m" d="M685,352 H945"/>
+<text class="l" x="815" y="342">Sign in (public route, no JWT)</text>
+<rect class="note" x="840" y="372" width="210" height="44" rx="8"/>
+<text class="nt" x="945" y="390">② Checks the credentials,</text>
+<text class="nt" x="945" y="406">issues a JWT</text>
+<path class="md" d="M945,464 H425"/>
+<text class="l" x="685" y="454">JWT, sent with every next request</text>
+<path class="md" d="M425,518 H165"/>
+<text class="l" x="295" y="508">The user is signed in</text>
+<path class="m" d="M165,618 H425"/>
+<text class="l" x="295" y="608">③ Enters a new password</text>
+<path class="m" d="M425,672 H685"/>
+<text class="l" x="555" y="662">Change the password</text>
+<path class="m" d="M685,726 H945"/>
+<text class="l" x="815" y="716">Verify the JWT, forward the request</text>
+<rect class="note" x="840" y="746" width="210" height="44" rx="8"/>
+<text class="nt" x="945" y="764">Stores the new password,</text>
+<text class="nt" x="945" y="780">ends the other sessions</text>
+<path class="md" d="M945,838 H425"/>
+<text class="l" x="685" y="828">Password changed</text>
+<path class="md" d="M425,892 H165"/>
+<text class="l" x="295" y="882">The user sees the confirmation</text>
+<rect x="40" y="996" width="1030" height="92" rx="8" fill="#2a1f1f" stroke="#d04040" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="60" y="1024" fill="#ff8a80" font-size="14" font-weight="700">Rejected</text>
+<text x="60" y="1048" fill="#f0f0f0" font-size="14">A wrong password or a disabled user is rejected.</text>
+<text x="60" y="1068" fill="#f0f0f0" font-size="14">There is no public sign-up: users are created by an administrator (see US-2).</text>
+</svg>

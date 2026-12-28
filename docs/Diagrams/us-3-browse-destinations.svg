@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1110 1600" width="1110" height="1600" font-family="Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb347"/></marker><style>
+      .pub { fill: #3a3a3a; stroke: #b0b0b0; stroke-width: 1.5; }
+      .svc { fill: #1f3347; stroke: #3b78d8; stroke-width: 1.5; }
+      .sto { fill: #24412f; stroke: #3fbf7f; stroke-width: 1.5; }
+      .af  { fill: #2b2650; stroke: #7b61e8; stroke-width: 1.5; }
+      .ht  { fill: #ffffff; font-size: 16px; font-weight: 700; text-anchor: middle; }
+      .life { stroke: #5a5a5a; stroke-width: 1.5; stroke-dasharray: 6 6; }
+      .m  { fill: none; stroke: #e8e8e8; stroke-width: 1.8; marker-end: url(#a); }
+      .md { fill: none; stroke: #e8e8e8; stroke-width: 1.8; stroke-dasharray: 8 6; marker-end: url(#a); }
+      .mo { fill: none; stroke: #ffb347; stroke-width: 2.2; stroke-dasharray: 8 6; marker-end: url(#ao); }
+      .l  { fill: #e6e6e6; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .lo { fill: #ffb347; font-size: 13px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .note { fill: #26262b; stroke: #8a8a8a; stroke-width: 1.2; }
+      .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
+</style></defs>
+<rect width="1110" height="1600" fill="#141414"/>
+<text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-3: Browse destinations</text>
+<text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: start a batch → browse teams, binders and folders</text>
+<text x="1070" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer · orange: time-critical</text>
+<line class="life" x1="165" y1="170" x2="165" y2="1448"/>
+<line class="life" x1="425" y1="170" x2="425" y2="1448"/>
+<line class="life" x1="685" y1="170" x2="685" y2="1448"/>
+<line class="life" x1="945" y1="170" x2="945" y2="1448"/>
+<rect class="pub" x="70" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="165" y="146">User</text>
+<rect class="pub" x="330" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="425" y="146">Client (SPA)</text>
+<rect class="pub" x="590" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="685" y="146">Gateway</text>
+<rect class="svc" x="850" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="945" y="146">DMS Service</text>
+<rect x="16" y="668" width="1078" height="348" rx="8" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="30" y="688" style="text-anchor:start;font-weight:600">opt · The user expands a team</text>
+<rect x="16" y="1050" width="1078" height="348" rx="8" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="30" y="1070" style="text-anchor:start;font-weight:600">opt · The user expands a binder or a folder (repeats for nested folders)</text>
+<rect class="note" x="47" y="210" width="235" height="28" rx="8"/>
+<text class="nt" x="165" y="228">The user is signed in (see US-1)</text>
+<path class="m" d="M165,286 H425"/>
+<text class="l" x="295" y="276">① Starts a new batch</text>
+<path class="m" d="M425,356 H685"/>
+<text class="l" x="555" y="330">② Request the user&#x27;s teams</text>
+<text class="l" x="555" y="346">(the JWT is sent with every request)</text>
+<rect class="note" x="574" y="376" width="222" height="44" rx="8"/>
+<text class="nt" x="685" y="394">Verifies the JWT,</text>
+<text class="nt" x="685" y="410">rejects the request if invalid</text>
+<path class="m" d="M685,468 H945"/>
+<text class="l" x="815" y="458">Forward the request</text>
+<rect class="note" x="840" y="488" width="210" height="44" rx="8"/>
+<text class="nt" x="945" y="506">Reads the teams the user</text>
+<text class="nt" x="945" y="522">is a member of</text>
+<path class="mo" d="M945,580 H425"/>
+<text class="lo" x="685" y="570">Teams with DocBridge enabled · &lt; 1 s for up to 50 teams</text>
+<path class="md" d="M425,634 H165"/>
+<text class="l" x="295" y="624">The user sees the teams</text>
+<path class="m" d="M165,734 H425"/>
+<text class="l" x="295" y="724">③ Expands a team</text>
+<path class="m" d="M425,788 H685"/>
+<text class="l" x="555" y="778">Request the team&#x27;s binders</text>
+<path class="m" d="M685,842 H945"/>
+<text class="l" x="815" y="832">Verify the JWT, forward the request</text>
+<rect class="note" x="840" y="862" width="210" height="28" rx="8"/>
+<text class="nt" x="945" y="880">Checks the team membership</text>
+<path class="md" d="M945,938 H425"/>
+<text class="l" x="685" y="928">Binders of the team</text>
+<path class="md" d="M425,992 H165"/>
+<text class="l" x="295" y="982">The user sees the binders</text>
+<path class="m" d="M165,1116 H425"/>
+<text class="l" x="295" y="1106">③ Expands a binder or a folder</text>
+<path class="m" d="M425,1170 H685"/>
+<text class="l" x="555" y="1160">Request its contents</text>
+<path class="m" d="M685,1224 H945"/>
+<text class="l" x="815" y="1214">Verify the JWT, forward the request</text>
+<rect class="note" x="840" y="1244" width="210" height="28" rx="8"/>
+<text class="nt" x="945" y="1262">Checks the team membership</text>
+<path class="md" d="M945,1320 H425"/>
+<text class="l" x="685" y="1310">One level of contents</text>
+<path class="md" d="M425,1374 H165"/>
+<text class="l" x="295" y="1364">The user sees the contents</text>
+<rect x="40" y="1478" width="1030" height="92" rx="8" fill="#2a1f1f" stroke="#d04040" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="60" y="1506" fill="#ff8a80" font-size="14" font-weight="700">Rejected</text>
+<text x="60" y="1530" fill="#f0f0f0" font-size="14">A request without a valid JWT is rejected at the Gateway.</text>
+<text x="60" y="1550" fill="#f0f0f0" font-size="14">A destination outside the user&#x27;s teams is rejected by the DMS Service, even if it is requested directly through the API.</text>
+</svg>

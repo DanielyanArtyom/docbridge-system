@@ -3,6 +3,7 @@
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/>
     </marker>
+    <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8d8d8d"/></marker>
     <style>
       .grp { fill: #202024; stroke: #7a7a7a; stroke-width: 1.5; stroke-dasharray: 6 5; }
       .grpT { fill: #cfcfcf; font-size: 15px; font-weight: 600; }
@@ -23,6 +24,7 @@
       .eb { fill: none; stroke: #e8e8e8; stroke-width: 1.6; marker-end: url(#arr); marker-start: url(#arr); }
       .l  { fill: #e6e6e6; font-size: 12px; paint-order: stroke; stroke: #202024; stroke-width: 5px; stroke-linejoin: round; }
       .m  { text-anchor: middle; }
+      .r2 { fill: none; stroke: #8d8d8d; stroke-width: 1.6; stroke-dasharray: 3 4; marker-end: url(#arrG); }
     </style>
   </defs>
 
@@ -30,20 +32,20 @@
 
   <!-- Title -->
   <text x="30" y="46" fill="#ffffff" font-size="24" font-weight="700">DocBridge —</text>
-  <text x="30" y="74" fill="#ffffff" font-size="24" font-weight="700">High level design (v5)</text>
+  <text x="30" y="74" fill="#ffffff" font-size="24" font-weight="700">High level design (v6)</text>
   <text x="30" y="98" fill="#bdbdbd" font-size="12.5">Web client · public entry · private services</text>
   <text x="30" y="116" fill="#bdbdbd" font-size="12.5">asynchronous delivery pipeline</text>
 
   <!-- Groups -->
   <rect class="grp" x="352" y="35" width="2348" height="1200" rx="6" style="fill:#1b1b1d"/>
   <text class="grpT" x="380" y="62">Azure</text>
-  <rect class="grp" x="372" y="84" width="344" height="433" rx="6"/>
+  <rect class="grp" x="372" y="84" width="344" height="725" rx="6"/>
   <text class="grpT" x="388" y="108">Public</text>
-  <rect class="grp" x="791" y="172" width="1879" height="1023" rx="6"/>
+  <rect class="grp" x="791" y="172" width="989" height="548" rx="6"/>
   <text class="grpT" x="808" y="196">Private network</text>
   <rect class="grp" x="811" y="368" width="949" height="148" rx="6" style="fill:#26262b"/>
   <text class="grpT" x="828" y="392">Services</text>
-  <rect class="grp" x="811" y="564" width="949" height="245" rx="6" style="fill:#26262b"/>
+  <rect class="grp" x="811" y="564" width="949" height="138" rx="6" style="fill:#26262b"/>
   <text class="grpT" x="828" y="588">Storage</text>
   <rect class="grp" x="791" y="838" width="1849" height="312" rx="6" style="fill:#26262b"/>
   <text class="grpT" x="808" y="862">Async</text>
@@ -57,8 +59,7 @@
   <path class="e" d="M191,261 H402"/>
   <text class="l m" x="297" y="232">destinations,</text>
   <text class="l m" x="297" y="246">submit job</text>
-  <text class="l m" x="297" y="278">(returns upload URLs),</text>
-  <text class="l m" x="297" y="292">delete file</text>
+  <text class="l m" x="297" y="278">(returns upload URLs)</text>
 
   <!-- Client <-> SignalR -->
   <path class="eb" d="M191,340 H300 V398 H402"/>
@@ -75,8 +76,12 @@
   <path class="e" d="M1507,430 H1389"/>
   <text class="l m" x="1448" y="423">check access</text>
   <!-- DMS -> DocBridge API: delete file -->
-  <path class="e" d="M1389,462 H1507"/>
-  <text class="l m" x="1448" y="480">delete file</text>
+  <path class="r2" d="M1389,462 H1507"/>
+  <text class="l m" x="1448" y="480">delete file (R2)</text>
+
+  <!-- Auth -> DMS: memberships of a new user -->
+  <path class="e" d="M1056,447 H1173"/>
+  <text class="l m" x="1114" y="439">add to teams</text>
 
   <!-- Services -> storages -->
   <path class="e" d="M948,486 V613"/>
@@ -85,15 +90,15 @@
   <text class="l" x="1623" y="600">jobs, tasks</text>
 
   <!-- Client <-> Blob (direct upload / download via SAS) -->
-  <path class="edb" d="M108,365 V765 H840"/>
-  <text class="l" x="125" y="757">direct upload / download with SAS URL</text>
+  <path class="edb" d="M108,365 V740 H402"/>
+  <text class="l" x="120" y="716">direct upload /</text><text class="l" x="120" y="731">download with SAS URL</text>
 
   <!-- Blob -> Upload event -->
-  <path class="e" d="M1060,789 V850 H1335 V900"/>
-  <text class="l m" x="1200" y="843">BlobCreated via Event Grid</text>
+  <path class="e" d="M686,740 H1335 V900"/>
+  <text class="l m" x="1050" y="760">BlobCreated via Event Grid</text>
 
   <!-- Blob -> Delivery AF: fetch + verify -->
-  <path class="ed" d="M915,789 V1125 H1775 V979"/>
+  <path class="ed" d="M600,779 V1125 H1775 V979"/>
   <text class="l m" x="1300" y="1118">Fetch + verify</text>
 
   <!-- Upload event -> Imp. AF -->
@@ -129,14 +134,14 @@
 
   <!-- Delivery AF -> DMS service -->
   <path class="e" d="M1810,900 V530 H1340 V486"/>
-  <text class="l m" x="1500" y="522">deliver / remove file</text>
+  <text class="l m" x="1500" y="522">deliver file</text>
 
   <!-- DocBridge API -> Jobs queue -->
   <path class="e" d="M1723,447 H2495 V900"/>
   <text class="l m" x="2100" y="439">submit job</text>
 
   <!-- Delivery AF -> SignalR: status updates -->
-  <path class="e" d="M1830,979 V1175 H560 V437"/>
+  <path class="e" d="M1830,979 V1175 H752 V398 H686"/>
   <text class="l m" x="1000" y="1168">job / task status updates</text>
 
   <!-- DLQ arrows -->
@@ -170,7 +175,7 @@
   <rect class="svc" x="1173" y="407" width="216" height="79" rx="10"/>
   <text class="t" x="1281" y="436">DMS service</text>
   <rect class="badge" x="1205" y="449" width="70" height="22" rx="5"/><text class="bt" x="1240" y="464">DMS US</text>
-  <rect class="badge" x="1287" y="449" width="70" height="22" rx="5"/><text class="bt" x="1322" y="464">DMS EU</text>
+  <rect class="badge" x="1287" y="449" width="70" height="22" rx="5" style="stroke:#8d8d8d;stroke-dasharray:3 4"/><text class="bt" x="1322" y="464">EU (R2)</text>
 
   <rect class="svc" x="1507" y="407" width="216" height="79" rx="10"/>
   <text class="t" x="1615" y="441">DocBridge API</text><text class="s" x="1615" y="461">issues upload URLs</text>
@@ -181,11 +186,11 @@
   <rect class="sto" x="1173" y="613" width="216" height="69" rx="10"/>
   <text class="t" x="1281" y="639">DMS storage</text>
   <rect class="badgeS" x="1205" y="650" width="70" height="20" rx="5"/><text class="bt" x="1240" y="664">US</text>
-  <rect class="badgeS" x="1287" y="650" width="70" height="20" rx="5"/><text class="bt" x="1322" y="664">EU</text>
+  <rect class="badgeS" x="1287" y="650" width="70" height="20" rx="5" style="stroke:#8d8d8d;stroke-dasharray:3 4"/><text class="bt" x="1322" y="664">EU (R2)</text>
   <rect class="sto" x="1507" y="613" width="216" height="69" rx="10"/>
   <text class="t" x="1615" y="653">DocBridge storage</text>
-  <rect class="sto" x="840" y="720" width="274" height="69" rx="10"/>
-  <text class="t" x="977" y="750">Azure Blob</text><text class="s" x="977" y="768">encrypted files</text>
+  <rect class="sto" x="402" y="700" width="284" height="79" rx="10"/>
+  <text class="t" x="544" y="732">Azure Blob (staging)</text><text class="s" x="544" y="752">encrypted files</text>
 
   <!-- Async row -->
   <rect class="asb" x="1260" y="900" width="150" height="79" rx="10"/>
@@ -222,7 +227,7 @@
   <text class="t" x="2255" y="1068">Dead-letter AF</text><text class="s" x="2255" y="1088">final status + reason</text>
 
   <!-- Legend -->
-  <rect x="24" y="820" width="310" height="212" rx="8" fill="#1f1f23" stroke="#555"/>
+  <rect x="24" y="820" width="310" height="236" rx="8" fill="#1f1f23" stroke="#555"/>
   <text x="40" y="848" fill="#ffffff" font-size="15" font-weight="700">Legend</text>
   <rect x="40" y="860" width="22" height="14" rx="3" class="pub"/><text x="72" y="872" fill="#dddddd" font-size="13">Public / managed endpoint</text>
   <rect x="40" y="882" width="22" height="14" rx="3" class="svc"/><text x="72" y="894" fill="#dddddd" font-size="13">Service</text>
@@ -231,4 +236,5 @@
   <rect x="40" y="948" width="22" height="14" rx="3" class="asb"/><text x="72" y="960" fill="#dddddd" font-size="13">Azure Service Bus (ASB) queue</text>
   <rect x="40" y="970" width="22" height="14" rx="3" class="dlq"/><text x="72" y="982" fill="#dddddd" font-size="13">Dead-letter queue (DLQ)</text>
   <path d="M40,1004 H62" stroke="#e8e8e8" stroke-width="1.6" stroke-dasharray="5 4"/><text x="72" y="1008" fill="#dddddd" font-size="13">direct / out-of-band transfer</text>
+  <path d="M40,1030 H62" stroke="#8d8d8d" stroke-width="1.6" stroke-dasharray="3 4"/><text x="72" y="1034" fill="#dddddd" font-size="13">R2: planned for Release 2</text>
 </svg>

@@ -1,0 +1,96 @@
+# ADR-001: Service boundaries: how to split the system and who owns the data
+
+| Field | Value |
+|---|---|
+| Status | Proposed |
+| Date | 26.12.2026 |
+| Related | Blueprint PAS-001 §2 Context, §3 Security, §5 High level design, §6 User Flow |
+
+## Context
+
+The system has three parts, and we build all of them: authentication, the document platform (DMS) and DocBridge, which delivers batches of files into the DMS. There are no external systems.
+
+The parts differ in nature. Authentication holds the most sensitive secrets: the passwords and the JWT signing key. The DMS holds teams, binders, folders and documents, and decides who may access them. DocBridge processes up to 2,000 deliveries per batch and files of up to 1 GB, so its load comes in spikes.
+
+An earlier design mixed the three parts. The same user was stored in two databases under two IDs, and teams, binders and folders were served by two different APIs. It was unclear which copy was correct and which service to call.
+
+## Decision required
+
+How do we split the system into services, and which service owns each piece of data?
+
+## Alternatives evaluated
+
+### 1. One application
+
+Authentication, the DMS and DocBridge are modules of one deployable with one database.
+
+| Pros | Cons |
+|---|---|
+| Simplest to build, run and debug; no network calls between the parts | File processing runs next to the passwords and the signing key, so a compromise of one exposes the other |
+| One transaction can cover users, teams and jobs | Spikes of batch processing scale and slow down the whole system |
+| | Nothing stops one module from reading another module's tables, which is how the parts got mixed before |
+
+### 2. Two services: the DMS, and DocBridge with built-in authentication
+
+DocBridge signs users in and issues the tokens that the DMS also accepts.
+
+| Pros | Cons |
+|---|---|
+| One service fewer to deploy and run | The DMS depends on DocBridge just to know who the user is |
+| | The passwords and the signing key still share a deployment with file processing |
+
+### 3. Three services, each the only owner of its data
+
+Auth Service, DMS Service and DocBridge Service. Each has its own storage. Other services keep only IDs and read the rest through the owner's API.
+
+| Pros | Cons |
+|---|---|
+| Every fact has one owner, so there are no two copies to disagree | More to deploy, configure and debug |
+| Only Auth Service holds the passwords and the signing key | Calls between services add latency and can fail |
+| DocBridge can scale and fail without taking the DMS down | Creating a user touches two services, so a failure in between must be handled |
+
+## Decision
+
+**Option 3: three services, each the only owner of its data.**
+
+It is the only option that both isolates the passwords and the signing key and gives every entity one owner. We knowingly accept more services to run and network calls between them.
+
+### Who owns what
+
+Every entity has exactly one owner. Other services keep only what is listed here and read the rest through the owner's API. No service reads another service's database.
+
+| Entity | Owner | What the other services keep |
+|---|---|---|
+| User, password, sessions | Auth Service | DMS and DocBridge: the user ID only |
+| Organization, region, team, team membership, "DocBridge enabled" flag of a team | DMS Service | DocBridge: the team ID and region of each destination |
+| Binder, folder | DMS Service | DocBridge: the ID, and the name at the moment of submission, for the job history |
+| Document (a file after delivery) | DMS Service | DocBridge: the document ID |
+| Job, task, statuses and failure reasons | DocBridge Service | DMS: the task ID on the document, so a repeated delivery does not create a second copy |
+| Staged file, integrity check result | DocBridge Service | None |
+
+### Who calls whom
+
+Only the calls listed here may appear on the diagrams and in the TDD. All API calls of the client go through the Gateway.
+
+| From | To | Why | On whose behalf |
+|---|---|---|---|
+| Client | Auth Service | Sign in, refresh the session, change the password; manage users (administrator) | User |
+| Client | DMS Service | Browse teams, binders and folders; manage teams, members, binders and folders (administrator) | User |
+| Client | DocBridge API | Submit a job, change its destinations, read jobs and statuses, get upload and download links | User |
+| Client | Staging (Azure Blob) | Upload and download file content directly | Short-lived SAS link |
+| Client | SignalR Service | Receive status updates | User |
+| Auth Service | DMS Service | Add a new user to the teams chosen by the administrator | Service |
+| DocBridge API | DMS Service | Ask whether the user may use these destinations, and which teams the user is in. The DMS decides, DocBridge only asks | User |
+| Delivery AF | Auth Service | Get a service token | Service |
+| Delivery AF | DMS Service | Deliver a file | Service, naming the submitter |
+
+### Specifics
+
+- **The DMS decides access, DocBridge only asks.** DocBridge API asks at submission, so that a request sent past the interface is rejected before anything is uploaded. The DMS checks again when it stores the document, because the user may have left the team in between.
+- **Teams, binders and folders are served only by the DMS.** The client reads them from the DMS through the Gateway. DocBridge API has no routes for them.
+- **Names in the job history are a deliberate copy.** DocBridge stores the names of binders and folders at the moment of submission, so an old job stays readable after a rename. They are never used to decide access.
+- **Creating a user spans two services.** Auth Service stores the user, then adds them to their teams in the DMS. The user can sign in only after both steps succeed.
+- **Dependencies go one way in Release 1.** The DMS never calls DocBridge. The only exception comes in Release 2 with file deletion: the DMS will tell DocBridge that a document was deleted.
+
+## Ratified by
+

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1890 1900" width="1890" height="1900" font-family="Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb347"/></marker><style>
+      .pub { fill: #3a3a3a; stroke: #b0b0b0; stroke-width: 1.5; }
+      .svc { fill: #1f3347; stroke: #3b78d8; stroke-width: 1.5; }
+      .sto { fill: #24412f; stroke: #3fbf7f; stroke-width: 1.5; }
+      .af  { fill: #2b2650; stroke: #7b61e8; stroke-width: 1.5; }
+      .ht  { fill: #ffffff; font-size: 16px; font-weight: 700; text-anchor: middle; }
+      .life { stroke: #5a5a5a; stroke-width: 1.5; stroke-dasharray: 6 6; }
+      .m  { fill: none; stroke: #e8e8e8; stroke-width: 1.8; marker-end: url(#a); }
+      .md { fill: none; stroke: #e8e8e8; stroke-width: 1.8; stroke-dasharray: 8 6; marker-end: url(#a); }
+      .mo { fill: none; stroke: #ffb347; stroke-width: 2.2; stroke-dasharray: 8 6; marker-end: url(#ao); }
+      .l  { fill: #e6e6e6; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .lo { fill: #ffb347; font-size: 13px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 5px; stroke-linejoin: round; }
+      .note { fill: #26262b; stroke: #8a8a8a; stroke-width: 1.2; }
+      .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
+</style></defs>
+<rect width="1890" height="1900" fill="#141414"/>
+<text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-7: Change destinations</text>
+<text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: open a submitted job → add or remove destinations of a file</text>
+<text x="1850" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer</text>
+<line class="life" x1="165" y1="170" x2="165" y2="1748"/>
+<line class="life" x1="425" y1="170" x2="425" y2="1748"/>
+<line class="life" x1="685" y1="170" x2="685" y2="1748"/>
+<line class="life" x1="945" y1="170" x2="945" y2="1748"/>
+<line class="life" x1="1205" y1="170" x2="1205" y2="1748"/>
+<line class="life" x1="1465" y1="170" x2="1465" y2="1748"/>
+<line class="life" x1="1725" y1="170" x2="1725" y2="1748"/>
+<rect class="pub" x="70" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="165" y="146">User</text>
+<rect class="pub" x="330" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="425" y="146">Client (SPA)</text>
+<rect class="pub" x="590" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="685" y="146">Gateway</text>
+<rect class="svc" x="850" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="945" y="146">DMS Service</text>
+<rect class="svc" x="1110" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="1205" y="146">DocBridge API</text>
+<rect class="sto" x="1370" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="1465" y="146">DocBridge Storage</text>
+<rect class="af" x="1630" y="110" width="190" height="60" rx="10"/>
+<text class="ht" x="1725" y="146">Creator AF</text>
+<rect x="16" y="282" width="1858" height="760" rx="8" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="30" y="302" style="text-anchor:start;font-weight:600">opt · The user adds destinations</text>
+<rect x="16" y="1076" width="1858" height="622" rx="8" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="30" y="1096" style="text-anchor:start;font-weight:600">alt · The user removes a destination, its delivery has not started</text>
+<path d="M16,1554 H1874" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="3 5"/>
+<text class="l" x="30" y="1574" style="text-anchor:start;font-weight:600">else · the delivery has already started</text>
+<rect class="note" x="57" y="210" width="215" height="44" rx="8"/>
+<text class="nt" x="165" y="228">① Opens a job they submitted,</text>
+<text class="nt" x="165" y="244">selects a file</text>
+<path class="m" d="M165,364 H425"/>
+<text class="l" x="295" y="338">② Picks new destinations</text>
+<text class="l" x="295" y="354">(see US-3)</text>
+<path class="m" d="M425,418 H685"/>
+<text class="l" x="555" y="408">Add destinations to the file</text>
+<path class="m" d="M685,472 H1205"/>
+<text class="l" x="945" y="462">Verify the JWT, forward the request</text>
+<rect class="note" x="1068" y="492" width="275" height="60" rx="8"/>
+<text class="nt" x="1205" y="510">Checks that the user is the submitter,</text>
+<text class="nt" x="1205" y="526">the file is staged or awaiting upload,</text>
+<text class="nt" x="1205" y="542">and the limits are kept</text>
+<path class="m" d="M1205,600 H945"/>
+<text class="l" x="1075" y="590">May the user use them?</text>
+<path class="md" d="M945,654 H1205"/>
+<text class="l" x="1075" y="644">Allowed or not</text>
+<path class="m" d="M1205,708 H1465"/>
+<text class="l" x="1335" y="698">Store the new destinations</text>
+<rect class="note" x="1341" y="728" width="248" height="60" rx="8"/>
+<text class="nt" x="1465" y="746">④ A completed job is active again.</text>
+<text class="nt" x="1465" y="762">Its 30 days of staging are counted</text>
+<text class="nt" x="1465" y="778">anew when it completes</text>
+<path class="md" d="M1205,836 H425"/>
+<text class="l" x="815" y="826">Accepted</text>
+<path class="md" d="M425,890 H165"/>
+<text class="l" x="295" y="880">The user sees the new destinations</text>
+<path class="m" d="M1205,944 H1725"/>
+<text class="l" x="1465" y="934">Job ID (Jobs queue)</text>
+<rect class="note" x="1591" y="964" width="268" height="60" rx="8"/>
+<text class="nt" x="1725" y="982">Creates the new tasks. If the file is</text>
+<text class="nt" x="1725" y="998">already verified, they are ready for</text>
+<text class="nt" x="1725" y="1014">delivery at once (US-4, step 8)</text>
+<path class="m" d="M165,1142 H425"/>
+<text class="l" x="295" y="1132">③ Removes a destination</text>
+<path class="m" d="M425,1196 H685"/>
+<text class="l" x="555" y="1186">Remove the destination</text>
+<path class="m" d="M685,1250 H1205"/>
+<text class="l" x="945" y="1240">Verify the JWT, forward the request</text>
+<rect class="note" x="1100" y="1270" width="210" height="44" rx="8"/>
+<text class="nt" x="1205" y="1288">Checks that the user</text>
+<text class="nt" x="1205" y="1304">is the submitter</text>
+<path class="m" d="M1205,1362 H1465"/>
+<text class="l" x="1335" y="1352">Cancel the task if not started</text>
+<path class="md" d="M1465,1416 H1205"/>
+<text class="l" x="1335" y="1406">Cancelled</text>
+<path class="md" d="M1205,1470 H425"/>
+<text class="l" x="815" y="1460">Destination removed</text>
+<path class="md" d="M425,1524 H165"/>
+<text class="l" x="295" y="1514">The task is shown as cancelled</text>
+<path class="md" d="M1205,1620 H425"/>
+<text class="l" x="815" y="1610">Rejected, the delivery goes on</text>
+<path class="md" d="M425,1674 H165"/>
+<text class="l" x="295" y="1664">The user sees the reason</text>
+<rect x="40" y="1778" width="1810" height="92" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="60" y="1806" fill="#7fe0b0" font-size="14" font-weight="700">Rules</text>
+<text x="60" y="1830" fill="#f0f0f0" font-size="14">Only the submitter can change destinations. DocBridge API checks every rule itself, whatever the interface shows.</text>
+<text x="60" y="1850" fill="#f0f0f0" font-size="14">A delivered document cannot be taken back in Release 1.</text>
+</svg>
