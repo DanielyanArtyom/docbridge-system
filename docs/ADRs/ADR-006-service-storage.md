@@ -105,7 +105,7 @@ Specifics of the decision:
 
 We knowingly accept that the database provider is not first-party Microsoft tooling, unlike the rest of the stack, and that an outage of the shared server stops all three services.
 
-We also accept that the SLAs of the components do not add up to the design target of 99.9%. A managed Gateway (99.95%), Container Apps (99.95%) and one PostgreSQL server (99.9%) give about 99.8% together, and about 99.9% with a standby in a second zone (99.99%). An SLA is a financial commitment, not a forecast, so we measure the real availability in Release 1 and decide on the standby from that.
+We also accept that the SLAs of the components do not add up to the design target of 99.9%. A Gateway on Container Apps (99.95%, see ADR-005), the services on Container Apps (99.95%) and one PostgreSQL server (99.9%) give about 99.8% together, and about 99.9% with a standby in a second zone (99.99%). An SLA is a financial commitment, not a forecast, so we measure the real availability in Release 1 and decide on the standby from that.
 
 ## Ratified by
 

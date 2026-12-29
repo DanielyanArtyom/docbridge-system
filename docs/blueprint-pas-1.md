@@ -4,7 +4,7 @@
 |---|---|
 | Document Type | Blueprint |
 | Status | Draft |
-| Last Updated | 28.12.2026 |
+| Last Updated | 29.12.2026 |
 
 ### Change Log
 
@@ -21,6 +21,9 @@
 | 9 | Proofreading: consistent terms and retry count, job statuses, upload deadline of 24 hours, Out of scope, JS-9 and JS-10, risk of large files | 28.12.2026 | Artyom |
 | 10 | Explained the name Imp. AF | 28.12.2026 | Artyom |
 | 11 | Added ADR-002 to ADR-022 to §7; updated the diagram of US-5 | 28.12.2026 | Artyom |
+| 12 | The Gateway is our own service, not API Management (§5.2, §7) | 29.12.2026 | Artyom |
+| 13 | Super administrators (§2, §5.2, US-2); Timer AF also handles crashed workers (§5.2) | 29.12.2026 | Artyom |
+| 14 | Estimate of Release 1 (§8) | 29.12.2026 | Artyom |
 
 ---
 
@@ -94,6 +97,7 @@ The DMS is designed to be deployed per region, and the region is carried on ever
 | Region | Where a team's documents are stored (US, EU) |
 | Team | A hospital of the organization: the users who work there together in the system |
 | Administrator | A user with the administrator role: manages users, teams, binders and folders. The role gives no access to jobs and files |
+| Super administrator | One of the two administrators who exist from the start. Always keeps the administrator role; only another super administrator can disable them or set a new password for them |
 | Binder | A managed collection of documents of one team; holds documents directly and in folders |
 | Folder | A section inside a binder or inside another folder |
 | Document | A file that lives in the DMS hierarchy; before delivery it is called a "file" |
@@ -216,13 +220,13 @@ The system is three services: Auth, DMS and DocBridge. Which service owns which 
 |---|---|
 | Client (SPA) | One web app for users and administrators. Shows destinations, maps files to them, calculates a SHA-256 checksum of each file in the browser, submits the job, uploads files straight to staging and shows statuses in real time |
 | Static Web Apps | Serves the static files of the SPA |
-| API Management (Gateway) | Single public entry point for API requests. Validates the JWT, and for admin requests the administrator role in it. Applies rate limits and CORS, and routes each request to the service that owns the data. Holds no business logic |
+| Gateway | Our own small service. Single public entry point for API requests. Validates the JWT, and for admin requests the administrator role in it. Applies rate limits and CORS, and routes each request to the service that owns the data. Holds no business logic |
 
 **Auth Service**
 
 | Component | Responsibility |
 |---|---|
-| Auth Service | The only component that handles passwords. Signs users in, issues JWTs that carry the role of the user, issues service tokens, lets an administrator create and disable users and appoint another administrator, and lets a user change their own password. Does not know what a user may access |
+| Auth Service | The only component that handles passwords. Signs users in, issues JWTs that carry the role of the user, issues service tokens, lets an administrator create and disable users and give or take away the administrator role, and lets a user change their own password. Does not know what a user may access |
 | Auth storage | Users, their roles, credentials and sessions |
 
 **DMS Service**
@@ -245,7 +249,7 @@ The system is three services: Auth, DMS and DocBridge. Which service owns which 
 | Imp. AF (Implementation Azure Function) | Verifies an uploaded file against the submission (size, type, SHA-256), then queues its tasks. A mismatch fails the tasks of that file with a reason |
 | Tasks queue | Holds task IDs, so each delivery is processed independently |
 | Delivery AF | Reads the file from staging, checks it and sends it to the DMS Service. Retries a transient failure 3 times before the task fails; a permanent failure fails the task at once. Both give a reason |
-| Timer AF | Fails the tasks of files that did not arrive within 24 hours of the submission, re-queues jobs and tasks that were stored but never queued, and deletes staged files 30 days after the job completes |
+| Timer AF | Fails the tasks of files that did not arrive within 24 hours of the submission, re-queues jobs and tasks that were stored but never queued, finishes the work of crashed workers, and deletes staged files 30 days after the job completes |
 | Dead-letter queues and Dead-letter AF | Give every message that could not be processed a final status with a reason, so no failure is silent |
 | SignalR Service | Pushes status changes to the client. A user receives updates only for the jobs they may see |
 
@@ -281,7 +285,7 @@ A signed-in user can work with DocBridge. A wrong password or a disabled user is
 1. The administrator signs in and opens the admin section.
 2. The administrator creates a team and turns DocBridge on for it, then creates its binders and nested folders. The DMS Service stores them and sets the region of the team automatically. Teams, binders and folders can be renamed later, but not deleted in Release 1.
 3. The administrator creates a user: name, email, first password and at least one team (an administrator can be created without a team). Auth Service stores the user and adds them to the teams in the DMS Service. The user can sign in only after both steps succeed.
-4. Later, the administrator can add the user to other teams, remove them from a team, set a new password, disable them or make them an administrator. A user cannot be removed from their last team: to close access completely, the administrator disables the user.
+4. Later, the administrator can add the user to other teams, remove them from a team, set a new password, disable them, give them the administrator role or take it away. Only another super administrator can disable a super administrator or set a new password for them, and nobody can take their role away. A user cannot be removed from their last team: to close access completely, the administrator disables the user.
 
 **Expected outcome**
 Every new user, except an administrator, belongs to at least one team and right after the first sign-in sees the binders of their teams that have DocBridge enabled. Only an administrator can open the admin section or call its API: the Gateway checks the administrator role in the JWT on every admin request.
@@ -375,7 +379,7 @@ Every decision is recorded as an ADR, with the alternatives that were weighed.
 | [ADR-002](./ADRs/ADR-002-cloud-platform.md) | Azure, because the team writes .NET | Proposed |
 | [ADR-003](./ADRs/ADR-003-worker-compute.md) | Workers run on Azure Functions, Flex Consumption plan | Proposed |
 | [ADR-004](./ADRs/ADR-004-http-services-hosting.md) | The three HTTP services run on Azure Container Apps, which also balances the load | Proposed |
-| [ADR-005](./ADRs/ADR-005-api-gateway.md) | The Gateway checks the JWT and the administrator role; the services verify the JWT too. Managed (API Management) or our own gateway: still open | Proposed |
+| [ADR-005](./ADRs/ADR-005-api-gateway.md) | The Gateway checks the JWT and the administrator role; the services verify the JWT too. It is our own gateway, built on YARP | Proposed |
 | [ADR-006](./ADRs/ADR-006-service-storage.md) | PostgreSQL, one database per service on one shared server | Proposed |
 | [ADR-007](./ADRs/ADR-007-asynchronous-delivery.md) | Two queues: one message per job, then one message per task | Proposed |
 | [ADR-008](./ADRs/ADR-008-direct-upload-submit-first.md) | The job is submitted first, then the browser uploads files directly to staging | Proposed |
@@ -402,7 +406,7 @@ Every decision is recorded as an ADR, with the alternatives that were weighed.
 |---|---|
 | Target Date | TBD |
 | Status | Planned |
-| Total Estimate | From the TDD |
+| Total Estimate | 97.5 working days of one engineer ([TDD §5](./TDD-PAS-001.md#5-release-1)) |
 
 **Scope**
 

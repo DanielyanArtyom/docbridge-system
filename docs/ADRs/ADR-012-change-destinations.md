@@ -12,7 +12,7 @@ This number used to belong to a draft about file deletion, which was never accep
 
 After a submission, the submitter can still correct it: send a file to more destinations, or remove a destination whose delivery has not started (JS-9, US-7). The file is not uploaded again. New deliveries belong to the same job, and removed ones stay in its history as cancelled.
 
-By that moment the job is already moving. The whole submission is stored as one record with the job, and Creator AF turns it into tasks (ADR-007). A task may not exist yet, may wait for its file, may wait in the Tasks queue, or may be on its way to the DMS. Several components change the same job at the same time: DocBridge API, Creator AF, Imp. AF, Delivery AF and Timer AF (ADR-009).
+By that moment the job is already moving. The mapping of files to destinations is stored with the job, and Creator AF turns it into tasks (ADR-007). A task may not exist yet, may wait for its file, may wait in the Tasks queue, or may be on its way to the DMS. Several components change the same job at the same time: DocBridge API, Creator AF, Imp. AF, Delivery AF and Timer AF (ADR-009).
 
 A Tasks message holds only the ID of a task. Service Bus cannot delete one chosen message from a queue, so the message of a removed destination stays there.
 
@@ -64,7 +64,7 @@ The job record holds the destinations that each file has now. An added destinati
 ### Adding destinations
 
 1. DocBridge API checks that the user is the submitter, then asks the DMS whether they may use every new destination. If one is refused, nothing is added.
-2. In one transaction under the job row lock (ADR-009), the API checks the rules below, adds the destinations to the job record with their region and names, and marks the job as active and not queued.
+2. In one transaction under the job row lock (ADR-009), the API checks the rules below, adds the destinations to the job with their region and names, and marks the job as active and not queued.
 3. After the commit, it sends the job ID to the Jobs queue. If this message is lost, Timer AF sends it again (ADR-011).
 4. Creator AF creates a task for every file–destination pair of the record that has none, cancelled tasks aside. If the file is already verified, the task is ready for delivery at once.
 

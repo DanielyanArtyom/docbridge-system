@@ -14,7 +14,7 @@ A task goes on the Tasks queue only when both the task and its verified file exi
 
 Other components change task status too: Delivery AF while delivering, Timer AF when the upload deadline passes (ADR-011), and DocBridge API when the submitter cancels a task (ADR-012). The user sees each task's status and an aggregate status of the job (JS-4).
 
-The DocBridge database is PostgreSQL (ADR-006). The job is stored as one record with its submission (ADR-007). Service Bus delivers each message at least once.
+The DocBridge database is PostgreSQL (ADR-006). The job is stored with the mapping of its files to destinations (ADR-007). Service Bus delivers each message at least once.
 
 ## Decision required
 
@@ -80,17 +80,21 @@ Specifics of the decision:
 | — | failed | The tasks could not be created (ADR-014) | Dead-letter AF |
 | awaiting upload | pending | Task exists and its file is verified | Creator AF or Imp. AF, whichever runs second |
 | awaiting upload | failed | Upload deadline passed ("file was not uploaded"), or verification failed ("file failed verification: …") | Timer AF; Imp. AF or Creator AF, whichever runs second |
+| awaiting upload | failed | The upload event could not be processed (ADR-014) | Dead-letter AF |
 | awaiting upload, or pending with no delivery attempt yet | cancelled | The submitter removes the destination (US-7) | DocBridge API |
 | pending | in-progress | A worker claims the task | Delivery AF |
 | in-progress | completed | Delivered and verified at the destination | Delivery AF |
 | in-progress | pending | Transient failure, retry scheduled (ADR-014) | Delivery AF |
+| in-progress | pending | The claim expired because the worker crashed, and attempts are left (ADR-011) | Timer AF |
 | pending, in-progress | failed | Permanent failure or retries exhausted (ADR-014) | Delivery AF, Dead-letter AF |
+| in-progress | failed | The claim of the last attempt expired (ADR-011) | Timer AF |
+| pending, in-progress | failed | The file was overwritten after verification (ADR-010) | Imp. AF |
 
   Completed, failed and cancelled are final.
 - **Creator AF**, in one transaction: lock the job row, insert the missing tasks as awaiting upload, move the tasks of already verified files to pending, fail the tasks of files that already failed verification, mark the job's tasks as created, commit.
 - **Imp. AF**, in one transaction: lock the job row, record the file as verified, move those of its tasks that already exist from awaiting upload to pending, commit. Tasks that do not exist yet are left to Creator AF. If the verification failed, record that and fail the awaiting tasks instead.
 - **One rule for all changes to a job.** Timer AF (deadline, retention) and DocBridge API (destination changes) take the same job row lock. Delivery AF changes one task at a time with a conditional update on the task row and does not lock the job.
-- **A claim expires.** When Delivery AF takes a task, it records until when the claim is valid and extends it while it works. If the worker crashes, the claim expires and the next delivery of the same message takes the task over. Without this, a crashed task would stay in-progress for good.
+- **A claim expires.** When Delivery AF takes a task, it records until when the claim is valid and extends it while it works. If the worker crashes, the claim expires and the next delivery of the same message takes the task over. That message can also come too early, while the claim is still valid, and is then skipped. So Timer AF looks for expired claims and queues such tasks again (ADR-011). Without this, a crashed task would stay in-progress for good.
 - **Short transactions.** No network calls inside a locked transaction: Imp. AF reads the blob and checks the checksum before it takes the lock, and messages are sent after the commit.
 - **Queue after commit, with recovery.** After the commit, the worker sends one Tasks message per task it moved to pending and marks each as sent. Timer AF re-sends pending tasks that stayed unsent past a short grace period (ADR-011). A duplicate message is harmless, because Delivery AF claims a task with a conditional update (ADR-007).
 - **Aggregate job status is derived, not stored.** It is calculated from task counts when read, and cancelled tasks are left out: *in progress* while the tasks are not created yet or any task is not final; *completed* when all tasks completed; *completed with failures* when some completed and some failed; *failed* when none completed and at least one failed; *cancelled* when all tasks are cancelled. Because it is never stored, it cannot drift from the tasks.

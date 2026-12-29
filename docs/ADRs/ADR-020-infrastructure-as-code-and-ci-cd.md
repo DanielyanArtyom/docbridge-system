@@ -16,7 +16,7 @@ The system is all Azure (ADR-002):
 - three HTTP services on Container Apps (ADR-004) and two Function apps for the workers (ADR-003, ADR-007);
 - one PostgreSQL server with three databases and a customer-managed key that must be set when the server is created (ADR-006, ADR-018);
 - a virtual network that hides the services and the databases from the internet (ADR-022);
-- Static Web Apps (ADR-019) and a Gateway, which is still to be chosen (ADR-005).
+- Static Web Apps (ADR-019) and the Gateway (ADR-005).
 
 Database schema changes must ship with the code that needs them. The machines that GitHub provides for a pipeline are outside our network, so they cannot reach the databases. The repository is on GitHub. The team writes .NET.
 
@@ -74,8 +74,8 @@ Specifics of the decision:
   4. Database migrations.
   5. New Container Apps revisions, Function apps, Static Web Apps.
 - **Migrations run inside our network.** Each service has its own EF Core migration bundle, packed as a container. The pipeline starts it as a Container Apps job in the environment of the services, waits for the result and stops if it failed. The databases stay closed to the internet, and GitHub needs no access to them.
-- **Initial data.** The first administrator and the starting teams, binders, folders and users are created by a script that runs as the same kind of job. It can run again without creating anything twice.
-- **Gateway.** Whatever ADR-005 chooses, it is described in Bicep and deployed by the same pipeline.
+- **Initial data.** Two super administrators (ADR-016) and the starting teams, binders and folders are created by a script that runs as the same kind of job. Auth Service and the DMS Service each have their own part and write only to their own database. Production gets only the two super administrators and the credentials record of our own components (ADR-016), without teams, binders and folders. The first passwords are secrets in Key Vault, put there once during the initial credentials setup. The script can run again without creating anything twice.
+- **Gateway.** It is described in Bicep and deployed by the same pipeline, wherever it runs (ADR-005).
 - **Backward-compatible migrations.** Migrations run before the new code. They must work with both the old and the new code version, so the old revision keeps running during a rolling update (ADR-004).
 - **Configuration.** Infrastructure outputs (endpoints, resource names) become app settings. Secrets stay in Key Vault and are referenced by name; Bicep never handles secret values.
 

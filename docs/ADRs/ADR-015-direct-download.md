@@ -62,7 +62,7 @@ Specifics of the decision:
 - **Only verified files.** Before Imp. AF has verified a file, nobody knows whether it is the one that was declared. If a verified file was overwritten later (ADR-010), it no longer counts as verified and cannot be downloaded.
 - **404 for everything else.** A user without access, a file that does not exist, a file that is not verified and a file already deleted from staging all get the same 404.
 - **Narrow SAS.** A user delegation SAS (ADR-008) with read permission on one blob, HTTPS only, valid for 120 seconds. It makes the browser save the file under its original name instead of opening it.
-- **Audit trail.** Every issued download URL is logged with the user, the file, the job and the time.
+- **Log.** Every issued download URL is written to the application log with the IDs of the user, the file and the job, and the time. The URL itself is never logged. There is no separate table for it in Release 1.
 - **After retention.** When Timer AF deletes staged files 30 days after the job completes (ADR-011), downloads return 404. The delivered copies remain in the DMS.
 
 We knowingly accept that a download URL works for anyone who holds it during its 120 seconds, and that a started download cannot be stopped.

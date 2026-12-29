@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed, the choice is still open |
-| Date | 28.12.2026 |
+| Status | Proposed; where the Gateway runs is still open |
+| Date | 29.12.2026 |
 | Related | Blueprint PAS-001 §3 Definition of Done, §5 High level design, §6 US-1, US-2, ADR-001, ADR-002, ADR-004, ADR-016, ADR-022 |
 
 ## Context
@@ -78,29 +78,24 @@ A global entry point with routing, a web application firewall and a CDN.
 
 ## Decision
 
-**Not decided yet. The current preference is a gateway of our own (option 2 or 3).**
+**Our own gateway, built on YARP and packed as a container.**
 
-Options 4 and 5 are ruled out: they cannot check the tokens of our Auth Service. The choice left is between paying for a managed gateway (option 1) and running our own (options 2 and 3). A gateway of our own costs far less and works the same locally and in the cloud. In return, the only public entry point becomes our responsibility.
+Options 4 and 5 are ruled out: they cannot check the tokens of our Auth Service. API Management (option 1) does everything we need, but the cheapest production tier that reaches our private services costs about $700 per month, and it cannot run locally. A gateway of our own costs far less, uses the same .NET stack as the services, and runs in `docker compose` exactly as in the cloud, including the administrator role check. In return, the only public entry point becomes our responsibility.
 
-If we build our own, it is packed as a container. Then the choice between Container Apps and a virtual machine changes only the deployment and can be made later.
+**Where it runs is still open:** Container Apps (option 2) or a virtual machine (option 3). The container is the same in both cases, so the choice changes only the deployment. It has to be made before the first deployment to the cloud. With a single virtual machine, every restart stops the API, against the design target of 99.9%.
 
-What has to be settled before this ADR is accepted:
+These rules hold wherever it runs:
 
-- managed or our own;
-- if our own: YARP or a ready-made proxy, and where it runs;
-- if a single virtual machine: whether we accept that its restart stops the API, against the design target of 99.9%.
-
-These rules hold for any of the options 1 to 3:
-
-- **Signing keys.** Auth Service publishes its public keys together with a small OpenID configuration document that holds its `issuer` and the address of the keys. It does not become a full OpenID provider. Gateways cache the keys, so Auth Service publishes a new key before it starts signing with it, and keeps the old one until the last token signed with it expires.
+- **Signing keys.** Auth Service publishes its public keys together with a small OpenID configuration document that holds its `issuer` and the address of the keys. It does not become a full OpenID provider. The Gateway and the services cache the keys, so Auth Service publishes a new key before it starts signing with it, and keeps the old one until the last token signed with it expires.
 - **Authentication.** The Gateway checks the JWT on every operation except sign-in, session refresh and the public signing keys. A request without a valid JWT gets 401.
 - **Administrator role.** For admin operations of Auth Service and the DMS Service, the Gateway also checks the role in the JWT. A user without it gets 403.
 - **Services verify the token too.** Auth Service, DMS Service and DocBridge API check the signature, the expiry and the audience of every token themselves. Other components call them past the Gateway, so the Gateway cannot be the only check.
-- **Services do not repeat the role check.** Only the Gateway decides whether a user is an administrator. This holds because admin operations cannot be reached from the internet past the Gateway (ADR-022). Service tokens carry scopes, not a role, and admin operations do not accept them.
+- **Services do not repeat the role check.** Only the Gateway decides whether a user is an administrator. This holds because admin operations cannot be reached from the internet past the Gateway (ADR-022). Service tokens carry scopes, not a role, and admin operations do not accept them. The protection of super administrators (ADR-016) is not a role check: Auth Service applies it to its own data.
 - **Rate limits.** Sign-in has a strict limit per IP address; all other operations have a limit per user.
 
-With any option we knowingly accept:
+We knowingly accept:
 
+- that we write, patch and keep available the only public entry point of the system;
 - no web application firewall in front of the Gateway in Release 1;
 - that a service of ours which is compromised could call admin operations with the token of an ordinary user, because the role is checked only at the Gateway.
 
