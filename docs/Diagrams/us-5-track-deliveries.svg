@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1630 1304" width="1630" height="1304" font-family="Inter, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1630 1362" width="1630" height="1362" font-family="Inter, Helvetica, Arial, sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8e8e8"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffb347"/></marker><style>
       .pub { fill: #3a3a3a; stroke: #b0b0b0; stroke-width: 1.5; }
       .svc { fill: #1f3347; stroke: #3b78d8; stroke-width: 1.5; }
@@ -15,16 +15,16 @@
       .new { fill: #3a2a14; stroke: #ffb347; stroke-width: 2.4; }
       .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
 </style></defs>
-<rect width="1630" height="1304" fill="#141414"/>
+<rect width="1630" height="1362" fill="#141414"/>
 <text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-5: Track deliveries</text>
 <text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: open the job list → open a job → statuses update by themselves</text>
 <text x="1590" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer</text>
-<line class="life" x1="165" y1="170" x2="165" y2="1152"/>
-<line class="life" x1="425" y1="170" x2="425" y2="1152"/>
-<line class="life" x1="685" y1="170" x2="685" y2="1152"/>
-<line class="life" x1="945" y1="170" x2="945" y2="1152"/>
-<line class="life" x1="1205" y1="170" x2="1205" y2="1152"/>
-<line class="life" x1="1465" y1="170" x2="1465" y2="1152"/>
+<line class="life" x1="165" y1="170" x2="165" y2="1210"/>
+<line class="life" x1="425" y1="170" x2="425" y2="1210"/>
+<line class="life" x1="685" y1="170" x2="685" y2="1210"/>
+<line class="life" x1="945" y1="170" x2="945" y2="1210"/>
+<line class="life" x1="1205" y1="170" x2="1205" y2="1210"/>
+<line class="life" x1="1465" y1="170" x2="1465" y2="1210"/>
 <rect class="pub" x="70" y="110" width="190" height="60" rx="10"/>
 <text class="ht" x="165" y="146">User</text>
 <rect class="pub" x="330" y="110" width="190" height="60" rx="10"/>
@@ -65,18 +65,21 @@
 <rect class="note" x="840" y="828" width="210" height="44" rx="8"/>
 <text class="nt" x="945" y="846">Checks in the same way that</text>
 <text class="nt" x="945" y="862">the user may see the job</text>
-<path class="md" d="M945,936 H425"/>
-<text class="l" x="685" y="910">Each file and destination: task status,</text>
-<text class="l" x="685" y="926">integrity check result, failure reason</text>
-<path class="m" d="M425,990 H1465"/>
-<text class="l" x="945" y="980">Subscribe to the updates of the job</text>
-<rect class="note" x="1360" y="1010" width="210" height="44" rx="8"/>
-<text class="nt" x="1465" y="1028">③ Receives each change of a</text>
-<text class="nt" x="1465" y="1044">task status from DocBridge</text>
-<path class="md" d="M1465,1102 H425"/>
-<text class="l" x="945" y="1092">Status update, no action from the user</text>
-<rect x="40" y="1182" width="1550" height="92" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
-<text x="60" y="1210" fill="#7fe0b0" font-size="14" font-weight="700">Details</text>
-<text x="60" y="1234" fill="#f0f0f0" font-size="14">For every failed task the job shows the file, the destination and the reason.</text>
-<text x="60" y="1254" fill="#f0f0f0" font-size="14">A user receives updates only for the jobs they may see. Cancelled destinations do not count.</text>
+<path class="m" d="M945,920 H1465"/>
+<text class="l" x="1205" y="910">Send the updates of this job to this client</text>
+<rect class="note" x="1334" y="940" width="262" height="44" rx="8"/>
+<text class="nt" x="1465" y="958">The client is already connected with</text>
+<text class="nt" x="1465" y="974">a token issued by DocBridge API</text>
+<path class="md" d="M945,1048 H425"/>
+<text class="l" x="685" y="1022">Each file and destination: task status,</text>
+<text class="l" x="685" y="1038">integrity check result, failure reason</text>
+<rect class="note" x="1360" y="1068" width="210" height="44" rx="8"/>
+<text class="nt" x="1465" y="1086">③ Receives each change of a</text>
+<text class="nt" x="1465" y="1102">task status from DocBridge</text>
+<path class="md" d="M1465,1160 H425"/>
+<text class="l" x="945" y="1150">Status update, no action from the user</text>
+<rect x="40" y="1240" width="1550" height="92" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="60" y="1268" fill="#7fe0b0" font-size="14" font-weight="700">Details</text>
+<text x="60" y="1292" fill="#f0f0f0" font-size="14">For every failed task the job shows the file, the destination and the reason.</text>
+<text x="60" y="1312" fill="#f0f0f0" font-size="14">A user receives updates only for the jobs they may see. Cancelled destinations do not count.</text>
 </svg>

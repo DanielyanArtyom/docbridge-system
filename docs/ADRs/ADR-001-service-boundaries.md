@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 26.12.2026 |
-| Related | Blueprint PAS-001 §2 Context, §3 Security, §5 High level design, §6 User Flow |
+| Related | Blueprint PAS-001 §2 Context, §3 Security, §5 High level design, §6 User Flow, ADR-005, ADR-013 |
 
 ## Context
 
@@ -76,13 +76,14 @@ Only the calls listed here may appear on the diagrams and in the TDD. All API ca
 |---|---|---|---|
 | Client | Auth Service | Sign in, refresh the session, change the password; manage users (administrator) | User |
 | Client | DMS Service | Browse teams, binders and folders; create and rename teams, binders and folders, manage team members (administrator) | User |
-| Client | DocBridge API | Submit a job, change its destinations, read jobs and statuses, get upload and download links | User |
+| Client | DocBridge API | Submit a job, change its destinations, read jobs and statuses, get upload and download links, get a connection for status updates | User |
 | Client | Staging (Azure Blob) | Upload and download file content directly | Short-lived SAS link |
-| Client | SignalR Service | Receive status updates | User |
+| Client | SignalR Service | Receive status updates | Short-lived token issued by DocBridge API |
+| DocBridge API, Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF | SignalR Service | Publish status changes. DocBridge API also decides which client receives which job (ADR-013) | Service |
 | Auth Service | DMS Service | Add a new user to the teams chosen by the administrator | Service |
 | DocBridge API | DMS Service | Ask whether the user may use these destinations, and which teams the user is in. The DMS decides, DocBridge only asks | User |
 | Gateway | Auth Service | Get the public keys that verify a JWT | Service |
-| DMS Service | Auth Service | Get the same public keys: calls from Auth Service, DocBridge API and Delivery AF reach the DMS past the Gateway | Service |
+| DMS Service, DocBridge API | Auth Service | Get the same public keys: each service verifies the token itself as well (ADR-005) | Service |
 | Delivery AF | Auth Service | Get a service token | Service |
 | Delivery AF | DMS Service | Deliver a file | Service, naming the submitter |
 

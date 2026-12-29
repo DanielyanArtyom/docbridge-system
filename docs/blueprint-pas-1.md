@@ -20,6 +20,7 @@
 | 8 | A hospital is a team; administrator role; automatic region; delivery failure rate counts only system failures; load and availability are design targets; no deletion of teams, binders and folders; name of the submitter in jobs | 28.12.2026 | Artyom |
 | 9 | Proofreading: consistent terms and retry count, job statuses, upload deadline of 24 hours, Out of scope, JS-9 and JS-10, risk of large files | 28.12.2026 | Artyom |
 | 10 | Explained the name Imp. AF | 28.12.2026 | Artyom |
+| 11 | Added ADR-002 to ADR-022 to §7; updated the diagram of US-5 | 28.12.2026 | Artyom |
 
 ---
 
@@ -366,11 +367,32 @@ The submitter can send a staged file to more destinations without uploading it a
 
 ## 7. Decisions with Architectural Impact
 
-Every decision is recorded as an ADR, with the alternatives that were weighed. The other ADRs are written after this Blueprint is agreed.
+Every decision is recorded as an ADR, with the alternatives that were weighed.
 
 | ADR | Decision | Status |
 |---|---|---|
 | [ADR-001](./ADRs/ADR-001-service-boundaries.md) | Three services (Auth, DMS, DocBridge); every entity has one owner, and only the listed calls between services are allowed | Proposed |
+| [ADR-002](./ADRs/ADR-002-cloud-platform.md) | Azure, because the team writes .NET | Proposed |
+| [ADR-003](./ADRs/ADR-003-worker-compute.md) | Workers run on Azure Functions, Flex Consumption plan | Proposed |
+| [ADR-004](./ADRs/ADR-004-http-services-hosting.md) | The three HTTP services run on Azure Container Apps, which also balances the load | Proposed |
+| [ADR-005](./ADRs/ADR-005-api-gateway.md) | The Gateway checks the JWT and the administrator role; the services verify the JWT too. Managed (API Management) or our own gateway: still open | Proposed |
+| [ADR-006](./ADRs/ADR-006-service-storage.md) | PostgreSQL, one database per service on one shared server | Proposed |
+| [ADR-007](./ADRs/ADR-007-asynchronous-delivery.md) | Two queues: one message per job, then one message per task | Proposed |
+| [ADR-008](./ADRs/ADR-008-direct-upload-submit-first.md) | The job is submitted first, then the browser uploads files directly to staging | Proposed |
+| [ADR-009](./ADRs/ADR-009-task-lifecycle.md) | Task statuses; every change to the tasks of a job locks the job row | Proposed |
+| [ADR-010](./ADRs/ADR-010-file-integrity.md) | SHA-256 from the browser, checked after the upload and at delivery | Proposed |
+| [ADR-011](./ADRs/ADR-011-scheduled-work.md) | One Timer AF for the upload deadline, lost messages and the 30-day retention | Proposed |
+| [ADR-012](./ADRs/ADR-012-change-destinations.md) | Added destinations go through the Jobs queue again; a removed one is cancelled in the database if its delivery has not started | Proposed |
+| [ADR-013](./ADRs/ADR-013-real-time-status.md) | Azure SignalR Service in serverless mode; DocBridge API decides who receives which updates | Proposed |
+| [ADR-014](./ADRs/ADR-014-retry-and-dead-letter.md) | 3 retries with growing delays; Dead-letter AF gives every failed message a final status | Proposed |
+| [ADR-015](./ADRs/ADR-015-direct-download.md) | Download directly from staging by a link that is valid for 120 seconds | Proposed |
+| [ADR-016](./ADRs/ADR-016-users-and-access.md) | One user in Auth Service with the administrator role; the DMS owns team membership and decides access | Proposed |
+| [ADR-017](./ADRs/ADR-017-regions-and-data-residency.md) | Release 1 runs in one region; every destination carries its region | Proposed |
+| [ADR-018](./ADRs/ADR-018-encryption-at-rest.md) | Files and databases are encrypted with our own keys in Key Vault | Proposed |
+| [ADR-019](./ADRs/ADR-019-spa-hosting.md) | The SPA is served by Azure Static Web Apps, apart from staging | Proposed |
+| [ADR-020](./ADRs/ADR-020-infrastructure-as-code-and-ci-cd.md) | Bicep and GitHub Actions; migrations run inside our network | Proposed |
+| [ADR-021](./ADRs/ADR-021-file-transfer-to-dms.md) | Delivery AF sends the file to the DMS API in one request | Proposed |
+| [ADR-022](./ADRs/ADR-022-network-boundaries.md) | Services and their data are private; staging and queues are public and protected by identity | Proposed |
 
 ## 8. Releases
 
