@@ -20,6 +20,7 @@
 | 5 | User management moved to Release 3 (§6.2): administrators, admin routes, password change, steps 10, 32 and 33. Users, teams, binders and folders come from the initial data in every environment | 02.01.2027 | Artyom |
 | 6 | Documents are downloaded from the DMS (§3, §4.3, §4.4, step 28, §7) | 02.01.2027 | Artyom |
 | 7 | Change of destinations moved to Release 3 (§6.2): the status "cancelled", revisions of a job, two routes, steps 30 and 31 | 02.01.2027 | Artyom |
+| 8 | Shorter §2.2, §3, §4.2, §5 and §7. Only workers publish statuses (§4.5, step 26); the alert "Stuck work" after 4 hours (§7.5) | 02.01.2027 | Artyom |
 
 ---
 
@@ -99,12 +100,12 @@ docker-compose.yml
 .env.example                    Names of all local settings, without real values
 ```
 
-- **Services do not reference each other.** Code in `auth/`, `dms/` and `docbridge/` meets only through HTTP, so the boundaries of [ADR-001](./ADRs/ADR-001-service-boundaries.md) are visible in the folders.
-- **`Auth.Api` and `Dms.Api` are one project each**, with folders `Controllers`, `Domain`, `Data` and `Migrations`. DocBridge has several projects because its API and two Function apps use the same rules and the same database.
-- **`JwtValidation` is the only shared code.** The Gateway and all three services check the signature, expiry, issuer and audience of a token ([ADR-005](./ADRs/ADR-005-api-gateway.md)). It is one small project, so this check is written and tested once and not copied four times. Nothing else goes there.
-- **`infra` creates the cloud, not the application.** It describes every Azure resource (network, databases, queues, storage, access rights). The pipeline applies it to dev and prod, so the two are built in the same way and nothing is clicked together by hand ([ADR-020](./ADRs/ADR-020-infrastructure-as-code-and-ci-cd.md)). It is not used locally.
-- **Triggers and controllers stay thin.** The logic of DocBridge lives in `DocBridge.Core` and `DocBridge.Data`, so moving a worker to a container means rewriting only its trigger ([ADR-003](./ADRs/ADR-003-worker-compute.md)).
-- **Migrations and initial data.** Each of the three databases has its own migration bundle. `Auth.Api` and `Dms.Api` also have a `seed` command, each for its own database. DocBridge has no initial data.
+- **Services do not reference each other.** They meet only through HTTP ([ADR-001](./ADRs/ADR-001-service-boundaries.md)).
+- **`JwtValidation` is the only shared code:** one check of the signature, expiry, issuer and audience for the Gateway and the three services.
+- **`Auth.Api` and `Dms.Api`** are one project each, with folders `Controllers`, `Domain`, `Data` and `Migrations`. DocBridge has several projects, because its API and two Function apps share rules and a database.
+- **Triggers and controllers stay thin.** The logic is in `DocBridge.Core` and `DocBridge.Data` ([ADR-003](./ADRs/ADR-003-worker-compute.md)).
+- **`infra`** is applied by the pipeline to dev and prod, not used locally ([ADR-020](./ADRs/ADR-020-infrastructure-as-code-and-ci-cd.md)).
+- **Migrations and initial data.** One migration bundle per database. `Auth.Api` and `Dms.Api` also have a `seed` command; DocBridge has no initial data.
 
 **Client (new).** One React application:
 
@@ -205,14 +206,12 @@ CREATE TABLE service_client_scopes (
 );
 ```
 
-| Rule | How it is kept |
-|---|---|
-| Who can sign in | `is_disabled` is false, `locked_until` is empty or in the past |
-| A stolen refresh token is noticed | Using a token with `rotated_at` set ends the whole session: all tokens with the same `user_id` and `session_id` |
-| Disabling a user ends their sessions | `seed` sets `is_disabled` and revokes all tokens of the user in one transaction. Found by `ix_refresh_tokens_user` |
-| Password guessing is stopped **(new)** | The 10th wrong password in a row sets `locked_until` to 15 minutes from now and the counter to 0. Attempts during the lock are not counted. A successful sign-in clears both columns |
-| The table of tokens does not grow forever **(new)** | A sign-in deletes the expired tokens of that user |
-| A component gets only its own scopes | The service token carries the rows of `service_client_scopes` for that `client_id` |
+Rules that the SQL does not show:
+
+- **Stolen refresh token.** Using a token with `rotated_at` set ends the whole session: all tokens with the same `user_id` and `session_id`. The exception for two tabs is in §4.2.
+- **Disabled user.** `seed` sets `is_disabled` and revokes all tokens of the user in one transaction.
+- **Password guessing (new).** The 10th wrong password in a row sets `locked_until` to 15 minutes from now and the counter to 0. Attempts during the lock are not counted. A successful sign-in clears both columns.
+- **Old tokens (new).** A sign-in deletes the expired tokens of that user.
 
 There is no table for the history of accounts **(new)**: no story or ADR asks for it. Sign-ins are written to the log.
 
@@ -273,14 +272,10 @@ CREATE TABLE documents (
 );
 ```
 
-| Rule | How it is kept |
-|---|---|
-| Names of teams, binders and folders do not repeat within their parent **(new)**: otherwise it is easy to pick the wrong destination | The three unique indexes on names. "Site 1" and "site 1" count as the same name |
-| A folder and its parent, and a document and its folder, are in the same binder | Foreign keys on `(binder_id, …)` |
-| One task gives one document | `UNIQUE (task_id)`. Every request writes to a blob with a new document ID, so two attempts of one task never mix their bytes. The one that inserts its row second deletes its blob and returns the existing document |
-| A user sees only their teams (US-3) | `team_members`: its primary key answers "is this user in this team", `ix_team_members_user` gives all teams of a user |
-| Only a member of the team downloads a document (US-6) | One query by primary keys: `documents` → `binders` → `team_members` |
-| A team is in the right region | `region` is written from the settings when the team is created and never changed |
+Rules that the SQL does not show:
+
+- **One document per task.** Every request writes to a blob with a new document ID, so two attempts of one task never mix their bytes. The one that inserts its row second deletes its blob and returns the existing document.
+- **Unique names (new)** of teams, binders and folders within their parent: otherwise it is easy to pick the wrong destination.
 
 There is no table for the organization **(new)**: Release 1 has exactly one, and nothing reads it.
 
@@ -390,20 +385,19 @@ CREATE INDEX ix_tasks_claimed ON tasks (claimed_until) WHERE status = 'in_progre
 
 **Why the mapping is not a table.** It can have 2,000 pairs, and `tasks` is already the table of these pairs. The API writes only the job, up to 100 files and up to 20 destinations in one transaction, and Creator AF turns the mapping into tasks later ([ADR-007](./ADRs/ADR-007-asynchronous-delivery.md)). Nothing searches inside the mapping: it is always read together with its job.
 
-| Rule or query | How it is kept |
-|---|---|
-| Changes of one job do not mix ([ADR-009](./ADRs/ADR-009-task-lifecycle.md)) | Every transaction that changes the mapping, destinations, files or tasks of a job first locks its row in `jobs` (`FOR UPDATE`). The only exception is Delivery AF, which changes one task at a time |
-| One task per file and destination | `ux_tasks_pair` |
-| No task without a known destination, no failure without a reason, no completed task without a document and a matching checksum | `fk_tasks_destination`, `ck_tasks_failed`, `ck_tasks_completed` |
-| At most 20 destinations per job | The API checks the submission |
-| A repeated submission returns the same job | `ux_jobs_idempotency` |
-| A lost Jobs message is found | `ix_jobs_timer`: active jobs with `queued_at` empty, 2 minutes after `submitted_at` |
-| A lost Tasks message is found | `ix_tasks_unsent`, 2 minutes after `next_attempt_at`. A retry clears `sent_at` and sets `next_attempt_at` **(new)** |
-| Crashed workers are found | `ix_tasks_claimed` for expired claims, `ix_jobs_timer` for jobs left open |
-| Files past the upload deadline are found | `ix_jobs_timer`: active jobs past `upload_deadline` |
-| Staged files are deleted 30 days after completion | `ix_jobs_timer`: jobs with an old `completed_at`. Timer AF deletes the blobs, then sets `staging_deleted_at` |
-| List of jobs (US-5) | `ix_jobs_submitter` for own jobs, `ix_job_destinations_team` for jobs of the teams. The two are combined with `UNION`: with `OR` PostgreSQL reads the whole table |
-| Files and tasks of a job, tasks of a file | `ix_files_job`, `ux_tasks_pair` (its first columns are the job and the file) |
+Rules that the SQL does not show:
+
+- **Job lock.** Every transaction that changes the files or tasks of a job first locks its row in `jobs` (`FOR UPDATE`). The only exception is Delivery AF, which changes one task at a time ([ADR-009](./ADRs/ADR-009-task-lifecycle.md)).
+- **List of jobs (US-5).** Own jobs and jobs of the teams are combined with `UNION`: with `OR` PostgreSQL reads the whole table.
+- **Deleting staged files.** Timer AF deletes the blobs first, then sets `staging_deleted_at`.
+
+What Timer AF looks for ([ADR-011](./ADRs/ADR-011-scheduled-work.md)):
+
+- **`ix_jobs_timer`:** active jobs with `queued_at` empty 2 minutes after `submitted_at`, active jobs past `upload_deadline`, active jobs whose tasks are all final, and jobs completed more than 30 days ago
+- **`ix_tasks_unsent`:** pending tasks without a message 2 minutes after `next_attempt_at`
+- **`ix_tasks_claimed`:** tasks with an expired claim
+
+`tasks` needs no separate index on the job: the first columns of `ux_tasks_pair` are the job and the file.
 
 "Active" means that `completed_at` is empty. `ix_jobs_timer` holds only jobs whose files are still in staging, so it does not grow with the history.
 
@@ -493,7 +487,7 @@ If the worker crashes before this transaction, Timer AF completes the job ([ADR-
 
 ## 4. API contracts
 
-A route belongs to the service that owns the data behind it, and every caller below is allowed by the table of calls in [ADR-001](./ADRs/ADR-001-service-boundaries.md).
+A route belongs to the service that owns the data behind it, and every caller below is allowed by the list of calls in [ADR-001](./ADRs/ADR-001-service-boundaries.md).
 
 ### 4.1 Conventions
 
@@ -517,18 +511,17 @@ A route belongs to the service that owns the data behind it, and every caller be
 | `POST /auth/v1/refresh` | Session cookie | – | `200 { accessToken, expiresIn }` and a new cookie | `401` |
 | `POST /auth/v1/logout` | User and session cookie | – | `204`, the session is ended | |
 
-**For our own components.** The browser never calls these.
+**For our own components**
 
-| Method and path | Caller | What it is for |
-|---|---|---|
-| `POST /auth/v1/internal/token` | Delivery AF | Sign-in of a component instead of a person. Delivery AF works when the user is offline, so it sends its own ID and secret and gets a service token for the DMS ([ADR-016](./ADRs/ADR-016-users-and-access.md)). `200 { accessToken, expiresIn }`, or `401` |
-| `GET /auth/.well-known/jwks.json` | Gateway, DMS Service, DocBridge API | The public keys that check the signature of a JWT. Only Auth Service has the private key and can sign; with the public one others can check, but not sign ([ADR-005](./ADRs/ADR-005-api-gateway.md)) |
-| `GET /auth/.well-known/openid-configuration` | Same | `200 { issuer, jwks_uri }`: the name of the issuer and the address of the keys. The standard JWT check of ASP.NET Core reads this address first and then loads and renews the keys by itself |
+| Method and path | Caller | Request | Response | Errors |
+|---|---|---|---|---|
+| `POST /auth/v1/internal/token` | Delivery AF | Its client ID and secret | `200 { accessToken, expiresIn }`: a service token for the DMS ([ADR-016](./ADRs/ADR-016-users-and-access.md)) | `401` |
+| `GET /auth/.well-known/jwks.json` | Gateway, DMS Service, DocBridge API | – | The public keys that check the signature of a JWT ([ADR-005](./ADRs/ADR-005-api-gateway.md)) | |
+| `GET /auth/.well-known/openid-configuration` | Same | – | `200 { issuer, jwks_uri }`, read by the standard JWT check of ASP.NET Core | |
 
-The two `.well-known` paths are a standard, so they keep their form. They are open, because public keys are not a secret.
-
-- **Session cookie.** `HttpOnly; Secure; SameSite=Strict; Path=/auth/v1`, so it reaches sign-in, refresh and sign-out and nothing else. The client keeps the access token only in memory. Routes that read the cookie also require the header `X-Requested-With`, which another site cannot send without the consent of our CORS rules.
-- **Two tabs (new).** Two tabs may refresh at the same moment with the same cookie. A token that was replaced less than 10 seconds ago is therefore still accepted and gives a new token of the same session. Later use counts as theft and ends the session.
+- **`.well-known` paths** have a standard form and are open: public keys are not a secret.
+- **Session cookie.** `HttpOnly; Secure; SameSite=Strict; Path=/auth/v1`. Routes that read it also require the header `X-Requested-With`, which another site cannot send past our CORS rules.
+- **Two tabs (new).** A token replaced less than 10 seconds ago is still accepted and gives a new token of the same session, because two tabs may refresh at once. Later use counts as theft and ends the session.
 
 ### 4.3 DMS Service
 
@@ -586,7 +579,7 @@ All routes are called by the client with a *User* token.
 - **Files have no IDs yet**, so a mapping points to a file by its position in `files`. `uploads` comes back in the same order.
 - **Validation.** The whole batch is rejected if one item is wrong: 1 to 100 files; 1 to 20 different destinations; every file has at least one and none twice; type PDF, DOCX, XLSX, PNG or JPG by both the declared type and the extension; 1 byte to 1 GB (2^30 bytes); file name of 1 to 255 characters; SHA-256 of 64 hex characters. Then one call to `destinations/check`; `403` names the refused destinations by their position.
 - **Repeated key.** The answer has fresh links for the files that still wait for their upload, and `uploadUrl: null` for the others.
-- **Who sees a job.** The submitter, and members of at least one current destination team. For everyone else it is `404`.
+- **Who sees a job.** The submitter, and members of at least one destination team. For everyone else it is `404`.
 - **`counts`** has a number per task status. **`status`** is calculated as in §3.4. Until the tasks are created, `taskCount` comes from the job and the list of tasks is empty.
 - **`GET …/files` (new).** The list of tasks is paged and empty at first, but the client needs all files to continue an interrupted upload. `state` is `waiting`, `verified` or `rejected` (§3.4). `sha256` lets the client check that the user picked the same file again.
 - **`documentId`** is filled only for a completed task whose destination is in a team of the user; otherwise it is null. With it the client asks the DMS for a download link (§4.3).
@@ -600,7 +593,7 @@ All routes are called by the client with a *User* token.
 | `upload-events` | Event Grid (`BlobCreated`), Timer AF; locally `blob-event-relay` | Imp. AF | Event Grid event; the blob name gives the job and the file | Ignored if the file has a result for the same ETag |
 | `tasks` | Creator AF, Imp. AF, Delivery AF (retry), Timer AF | Delivery AF | `{ taskId }` | The claim returns no row, and the message is dropped |
 | Dead-letter queue of each | Service Bus, after 10 attempts to process a message | Dead-letter AF | The original message | Tasks that are already final are not changed |
-| SignalR `tasksChanged`, group `job-{jobId}` | All workers, DocBridge API | Client | `{ jobId, tasks: [{ taskId, status, failureReason }] }`, up to 100 tasks per message | Shows the same status again |
+| SignalR `tasksChanged`, group `job-{jobId}` | All workers | Client | `{ jobId, tasks: [{ taskId, status, failureReason }] }`, up to 100 tasks per message | Shows the same status again |
 
 Messages carry no names and no file content ([ADR-007](./ADRs/ADR-007-asynchronous-delivery.md), [ADR-013](./ADRs/ADR-013-real-time-status.md)). The client does not know a task that was just created, so for an unknown `taskId` it reads the list of tasks again.
 
@@ -620,40 +613,35 @@ The Gateway has no routes of its own. It looks at the beginning of the path, che
 
 ## 5. Release 1
 
-Estimates are in working days of **one full-stack engineer**. They include the tests of the step and no reserve. They are judgements based on the previous version of this document, not measurements.
-
-The steps go in the order of the work. The early checks (step 5) come before the pipeline, because their results can change an ADR.
+Estimates are in working days of **one full-stack engineer**, with the tests of the step and without a reserve. They are judgements, not measurements. The steps go in the order of the work. The early checks (step 5) come before the pipeline, because their results can change an ADR.
 
 ### Foundation
 
 **1 - Solution and local environment (3 days)**
-- Create the layout of §2.2: .NET 10 projects, nullable types and warnings as errors, the client with Vite.
-- `docker-compose.yml`: PostgreSQL 16 with three databases, Azurite, Service Bus emulator with the three queues (10 attempts per message), SignalR emulator, the Gateway, the three services, both Function apps, the client and `blob-event-relay`. Settings come from `.env`.
-- `blob-event-relay` lists new blobs in the local staging and puts an event shaped like `BlobCreated` into `upload-events`.
-- Done when: `docker compose up` on a clean machine starts everything, and every service answers its health check.
-- Source: Blueprint §3 Operability, ADR-002, ADR-008
+- The layout of §2.2: .NET 10, nullable types, warnings as errors, the client with Vite.
+- `docker-compose.yml`: PostgreSQL 16 with three databases, Azurite, Service Bus emulator with three queues (10 attempts per message), SignalR emulator, all our services and workers, the client, `blob-event-relay`. Settings come from `.env`.
+- `blob-event-relay` turns new blobs in the local staging into `BlobCreated` events in `upload-events`.
+- **Done when:** `docker compose up` on a clean machine starts everything, and every service answers its health check.
+- **Source:** Blueprint §3, ADR-002, ADR-008
 
 **2 - Test harness and CI (2 days)**
 - xUnit fixtures with Testcontainers for PostgreSQL, Azurite and the Service Bus emulator; a fake DMS for tests of the workers.
 - `ci.yml` on every pull request: build, tests of the server and the client, build of the client.
-- Depends on: 1
-- Done when: one sample integration test uses all three containers in CI.
-- Source: §7.4
+- **Done when:** one sample integration test uses all three containers in CI.
+- **Depends on:** 1 · **Source:** §7.4
 
 **3 - Infrastructure as code (5.5 days)**
-- Bicep modules of §2.2 with the region and the environment as parameters. Network with a subnet each for the Gateway, the Container Apps environment and the Function apps; private DNS zones.
-- Internal Container Apps environment; ingress of the services visible to the network; PostgreSQL with its own key set at creation and `citext` allowed; staging (CORS only for the SPA) and the documents account, both with a public endpoint and without anonymous access; Event Grid with a dead-letter container; Service Bus and both storage accounts with keys switched off.
+- The Bicep modules of §2.2, with the region and the environment as parameters. Network and access as in ADR-022, tiers as in ADR-006, encryption keys as in ADR-018.
+- PostgreSQL with `citext` allowed; Event Grid with a dead-letter container; CORS of staging only for the SPA.
 - One Managed Identity per component, with rights only to its own database, secrets and queues.
-- Depends on: 1, and on the decision where the Gateway runs (§8, Q1)
-- Done when: dev is created from nothing by one command, and running it again changes nothing.
-- Source: ADR-004, ADR-005, ADR-006, ADR-014, ADR-018, ADR-020, ADR-022
+- **Done when:** dev is created from nothing by one command, and running it again changes nothing.
+- **Depends on:** 1, and where the Gateway runs (§8, Q1) · **Source:** ADR-004, ADR-005, ADR-006, ADR-014, ADR-018, ADR-020, ADR-022
 
 **4 - Deployment pipeline (2.5 days)**
-- `deploy.yml` in the order of ADR-020: test → images → Bicep → migrations as Container Apps jobs → new revisions, Function apps, SPA. Sign-in through OpenID Connect.
+- `deploy.yml` in the order of ADR-020, with sign-in through OpenID Connect.
 - Dev is deployed on every merge to `main`, prod after a manual approval.
-- Depends on: 2, 3
-- Done when: a merge reaches dev without a manual step, and a failed migration stops the deployment.
-- Source: ADR-020
+- **Done when:** a merge reaches dev without a manual step, and a failed migration stops the deployment.
+- **Depends on:** 2, 3 · **Source:** ADR-020
 
 **5 - Early checks (3 days)**
 - Throwaway code that answers the open points of the ADRs:
@@ -667,192 +655,166 @@ The steps go in the order of the work. The early checks (step 5) come before the
 | The SignalR emulator supports groups | Locally the client re-reads the job every few seconds | ADR-013 |
 | The Service Bus emulator allows 10 connections, and the whole local setup fits | Workers share connections, or some of them start only when needed | [Emulator limits](https://learn.microsoft.com/en-us/azure/service-bus-messaging/overview-emulator) |
 
-- Depends on: 1, 4
-- Done when: every row has a result, written into its ADR or, for the last row, into this document.
+- **Done when:** every row has a result, written into its ADR or, for the last row, into this document.
+- **Depends on:** 1, 4
 
 ### Auth Service and DMS Service
 
 **6 - Users and sign-in (2 days)**
-- Tables and rules of §3.1. Sign-in with the lock after failed attempts and the same answer for every refusal.
-- Depends on: 2
-- Done when: a wrong password, a disabled user and a locked sign-in give the same answer, and the lock ends after 15 minutes.
-- Source: US-1, ADR-016
+- Tables and rules of §3.1, sign-in with the lock after failed attempts.
+- **Done when:** a wrong password, a disabled user and a locked sign-in give the same answer, and the lock ends after 15 minutes.
+- **Depends on:** 2 · **Source:** US-1, ADR-016
 
 **7 - Tokens (3 days)**
-- Signing through Key Vault, so that the private key never leaves it; locally with a key file. OpenID configuration and public keys, with the previous key kept after a rotation.
-- Session cookie, renewal with rotation, detection of a stolen token, the 10-second allowance for two tabs, sign-out.
-- Service tokens for `delivery-af`.
-- `JwtValidation`: validation of signature, expiry, issuer and audience; policies for users and for scopes.
-- Depends on: 6
-- Done when: each service rejects an expired token, a changed token and a token without its audience.
-- Source: US-1, ADR-005, ADR-016
+- Signing through Key Vault, so that the private key never leaves it; locally with a key file. The routes and session rules of §4.2, with the previous public key kept after a rotation.
+- `JwtValidation` with policies for users and for scopes.
+- **Done when:** each service rejects an expired token, a changed token and a token without its audience.
+- **Depends on:** 6 · **Source:** US-1, ADR-005, ADR-016
 
 **8 - Teams, binders and folders (3 days)**
-- Tables and rules of §3.2. Routes for browsing, `destinations/check` in one query.
-- Depends on: 7
-- Done when: browsing and the check refuse another team, a folder of another binder and a team without DocBridge (the check only); 20 destinations are checked in one query.
-- Source: US-3, US-4, ADR-016
+- Tables and rules of §3.2, routes for browsing, `destinations/check` in one query for all 20 destinations.
+- **Done when:** browsing and the check refuse another team and a folder of another binder; the check also refuses a team without DocBridge.
+- **Depends on:** 7 · **Source:** US-3, US-4, ADR-016
 
 **9 - Receiving documents (2.5 days)**
-- `POST /dms/v1/internal/documents`: checks before the bytes, streaming in blocks with SHA-256, blocks committed only if the hash matches, one document per task. The size limit of the web server is raised for this route only.
-- Depends on: 5, 8
-- Done when: a wrong hash or a broken connection leaves no document; two parallel requests of one task give one document; the memory of the service does not grow with the file size.
-- Source: US-4, ADR-010, ADR-021
+- `POST /dms/v1/internal/documents` with the order of checks of §4.3, streaming in blocks with SHA-256. The size limit of the web server is raised for this route only.
+- **Done when:** a wrong hash or a broken connection leaves no document; two parallel requests of one task give one document; the memory of the service does not grow with the file size.
+- **Depends on:** 5, 8 · **Source:** US-4, ADR-010, ADR-021
 
 **11 - Initial data (1.5 days)**
-- The list of users, teams, binders, folders and membership, and the `seed` commands of Auth Service and the DMS Service (§2.3), run as Container Apps jobs in every environment, including prod. The region of a team comes from the deployment settings.
-- Depends on: 7, 8
-- Done when: running it twice creates nothing twice; a changed flag is updated and a disabled user loses their sessions; a user from the list signs in to a fresh environment and sees their teams.
-- Source: ADR-016, ADR-017, ADR-020
+- The list of §2.3 and the `seed` commands of Auth Service and the DMS Service, run as Container Apps jobs in every environment.
+- **Done when:** running it twice creates nothing twice; a changed flag is updated and a disabled user loses their sessions; a user from the list signs in to a fresh environment and sees their teams.
+- **Depends on:** 7, 8 · **Source:** ADR-016, ADR-017, ADR-020
 
 ### Gateway and SPA
 
 **12 - Gateway (3 days)**
-- YARP with the rules of §4.6, JWT check, limits, CORS, body size, health checks. The address of the client is taken from `X-Forwarded-For` only when the request comes from our own ingress; otherwise anyone could bypass the limit per IP address.
-- Depends on: 7
-- Done when: a test goes through all routes of §4: without a token the answer is `401`, on `/internal/` and unknown paths always `404`.
-- Source: ADR-005
+- YARP with the rules of §4.6 and health checks. The client address is taken from `X-Forwarded-For` only when the request comes from our own ingress; otherwise anyone could bypass the limit per IP address.
+- **Done when:** a test goes through all routes of §4: without a token the answer is `401`, on `/internal/` and unknown paths always `404`.
+- **Depends on:** 7 · **Source:** ADR-005
 
 **13 - SPA shell and sign-in (2.5 days)**
-- Routing, sign-in and sign-out. The API client renews the token once after a `401` and repeats the request.
-- An empty state for a user without a team that has DocBridge. Security headers in `staticwebapp.config.json`.
-- Depends on: 12. In the cloud also on the domain (§8, Q2)
-- Done when: a user signs in, reloads the page and stays signed in, locally and in dev.
-- Source: US-1, ADR-019
+- Routing, sign-in and sign-out, one renewal of the token after a `401`. Security headers in `staticwebapp.config.json`.
+- An empty state for a user without a team that has DocBridge.
+- **Done when:** a user signs in, reloads the page and stays signed in, locally and in dev.
+- **Depends on:** 12, in the cloud also on the domain (§8, Q2) · **Source:** US-1, ADR-019
 
 ### US-3: Browse destinations
 
 **14 - Destination browser (2 days)**
 - Tree of teams, binders and folders; every level loads when it is opened; several destinations can be selected. Empty and error states.
-- Depends on: 8, 13
-- Done when: the first level opens in under 1 second for a user with 50 teams in dev.
-- Source: US-3, JS-1
+- **Done when:** the first level opens in under 1 second for a user with 50 teams in dev.
+- **Depends on:** 8, 13 · **Source:** US-3, JS-1
 
 ### US-4: Distribute a batch
 
 **15 - DocBridge database and rules (2.5 days)**
-- Tables of §3.3. In `DocBridge.Core`: the transitions of ADR-009, job status, limits, failure codes. In `DocBridge.Data`: job lock, claim, completion of a job.
-- Depends on: 2
-- Done when: every transition that is not in ADR-009 is refused in a test.
-- Source: ADR-006, ADR-009
+- Tables of §3.3. In `DocBridge.Core`: transitions, job status, limits, failure codes. In `DocBridge.Data`: job lock, claim, completion of a job.
+- **Done when:** every transition that is not in ADR-009 is refused in a test.
+- **Depends on:** 2 · **Source:** ADR-006, ADR-009
 
 **16 - Submission (4.5 days)**
-- `POST /docbridge/v1/jobs`: validation → `destinations/check` with the JWT of the user → the job, its files and destinations in one transaction → message → `queued_at` → one upload link per file. If the message cannot be sent, the answer is still `201`, and Timer AF sends it later.
-- Upload links: create and write on one blob, HTTPS only, valid until the deadline plus 15 minutes. The delegation key is requested for 3 days and renewed daily, because a link stops working when its key expires **(new)**. The key is cached, so signing 100 links needs no network call.
+- `POST /docbridge/v1/jobs`: validation → `destinations/check` with the JWT of the user → one transaction → message → `queued_at` → one upload link per file. If the message cannot be sent, the answer is still `201`, and Timer AF sends it later.
+- Upload links are valid until the deadline plus 15 minutes. The delegation key is requested for 3 days, cached and renewed daily, because a link stops working when its key expires **(new)**.
 - `POST /docbridge/v1/files/{fileId}/upload-url`.
-- Depends on: 8, 15
-- Done when: a batch of 100 files and 20 destinations is accepted in under 500 ms in dev; the same key sent twice gives one job.
-- Source: US-4, JS-2, JS-3, ADR-007, ADR-008
+- **Done when:** a batch of 100 files and 20 destinations is accepted in under 500 ms in dev; the same key sent twice gives one job.
+- **Depends on:** 8, 15 · **Source:** US-4, JS-2, JS-3, ADR-007, ADR-008
 
 **17 - File selection, checksums and mapping (4 days)**
 - File picker and drag-and-drop with the limits of §4.4. SHA-256 in a Web Worker, in parts of 8 MB, with progress.
 - Table of files and destinations with "assign to all". Submitting is possible when every file has a destination and a checksum.
-- Depends on: 14
-- Done when: the page stays responsive while a 1 GB file is being hashed.
-- Source: US-4, JS-2, ADR-010
+- **Done when:** the page stays responsive while a 1 GB file is being hashed.
+- **Depends on:** 14 · **Source:** US-4, JS-2, ADR-010
 
 **18 - Upload (3 days)**
 - Direct upload in blocks of 8 MB, 4 files at a time, with progress per file and a warning before the tab is closed.
-- Continue after the tab was closed: open the job, pick the files again, compare their checksums, get new links and upload them from the beginning.
-- Depends on: 16, 17
-- Done when: a batch interrupted in the middle is finished after reopening the job.
-- Source: US-4, ADR-008
+- Continue after the tab was closed: open the job, pick the files again, compare their checksums, get new links, upload from the beginning.
+- **Done when:** a batch interrupted in the middle is finished after reopening the job.
+- **Depends on:** 16, 17 · **Source:** US-4, ADR-008
 
 **19 - Creator AF (2 days)**
-- Under the job lock: create the missing tasks from the mapping, move tasks of verified files to pending, fail tasks of rejected files, set `tasks_created_at`. After the commit: send messages, set `sent_at`, publish statuses, check whether the job is complete.
-- Depends on: 15, 16
-- Done when: a repeated message changes nothing, and 2,000 tasks are created from one message.
-- Source: US-4, ADR-007, ADR-009
+- Under the job lock: create the missing tasks, move tasks of verified files to pending, fail tasks of rejected files, set `tasks_created_at`.
+- After the commit: send messages, set `sent_at`, publish statuses, check whether the job is complete.
+- **Done when:** a repeated message changes nothing, and 2,000 tasks are created from one message.
+- **Depends on:** 15, 16 · **Source:** US-4, ADR-007, ADR-009
 
 **20 - Imp. AF (4 days)**
 - Before the lock: read the blob once and check size, type by content and SHA-256. DOCX and XLSX are ZIP files, so the entries `word/` or `xl/` are checked too.
-- A blob committed after the deadline is deleted and the file rejected as `not_uploaded`. The same ETag again is ignored; a new ETag on a verified file makes it rejected as `file_changed`.
-- Under the lock: store the result, move the waiting tasks of the file to pending or failed. After the commit: as in step 19.
-- Depends on: 15, 19
-- Done when: Creator AF and Imp. AF run in both orders and in parallel, 200 times, and every task is queued exactly once.
-- Source: US-4, JS-8, ADR-009, ADR-010, ADR-011
+- A blob committed after the deadline is deleted and the file rejected as `not_uploaded`. A new ETag on a verified file rejects it as `file_changed`.
+- Under the lock: store the result, move the waiting tasks to pending or failed. After the commit: as in step 19.
+- **Done when:** Creator AF and Imp. AF run in both orders and in parallel, 200 times, and every task is queued exactly once.
+- **Depends on:** 15, 19 · **Source:** US-4, JS-8, ADR-009, ADR-010, ADR-011
 
 **21 - Delivery AF: the delivery (4 days)**
 - Claim (§3.4) for 10 minutes, extended every 2 minutes **(new)**. The lock of the Service Bus message is renewed for up to 30 minutes.
 - Read the blob with `If-Match`, send it to the DMS while calculating SHA-256, store the document ID and the integrity result, complete the job if it was the last task.
 - The service token is kept until 5 minutes before it expires.
-- Depends on: 9, 11, 20
-- Done when: after a worker is killed in the middle, another one finishes the task and the DMS has one document.
-- Source: US-4, JS-8, ADR-007, ADR-009, ADR-010, ADR-021
+- **Done when:** after a worker is killed in the middle, another one finishes the task and the DMS has one document.
+- **Depends on:** 9, 11, 20 · **Source:** US-4, JS-8, ADR-007, ADR-009, ADR-010, ADR-021
 
 **22 - Delivery AF: failures and load (3 days)**
-- Classification of failures: `403`, `404`, `422` of the DMS and `412` of the blob are permanent; everything else is transient, also a `401`. Retries after 1, 5 and 15 minutes by a scheduled message; after the 4th attempt the task fails.
-- At most 10 instances with 4 deliveries each, so 40 at a time. If one delivery takes 20 seconds, 2,000 tasks take about 17 minutes. Both values are configuration. `maxConcurrentCalls` is multiplied by the number of cores of an instance, so it is set for the chosen size.
-- Depends on: 21
-- Done when: a DMS that fails three times and then works gives a completed task; one failed delivery does not stop the others.
-- Source: US-4, JS-5, ADR-007, ADR-014
+- Permanent: `403`, `404`, `422` of the DMS and `412` of the blob. Everything else is transient, also a `401`. Retries as in ADR-014.
+- At most 10 instances with 4 deliveries each, so 40 at a time; both values are configuration. At 20 seconds per delivery, 2,000 tasks take about 17 minutes. `maxConcurrentCalls` is multiplied by the number of cores of an instance.
+- **Done when:** a DMS that fails three times and then works gives a completed task; one failed delivery does not stop the others.
+- **Depends on:** 21 · **Source:** US-4, JS-5, ADR-007, ADR-014
 
 **23 - Timer AF (3.5 days)**
-- Every 5 minutes, in batches: files past the deadline, after looking for them in staging: the file is rejected and its tasks fail; jobs and tasks that were not queued; expired claims; jobs left open; files older than 30 days after completion.
-- Depends on: 20, 21
-- Done when: each of the five duties has a test that first creates the broken state, and a second run changes nothing.
-- Source: US-4, ADR-011
+- The five duties of ADR-011, every 5 minutes, in batches: upload deadline, lost messages, expired claims, jobs left open, old staged files.
+- **Done when:** each duty has a test that first creates the broken state, and a second run changes nothing.
+- **Depends on:** 20, 21 · **Source:** US-4, ADR-011
 
 **24 - Dead-letter AF (2 days)**
 - One function per dead-letter queue, with the final statuses of ADR-014. For a Jobs message it also sets `tasks_created_at` and completes the job if nothing is left.
-- Depends on: 19, 20, 21
-- Done when: a message that cannot be processed in any of the three queues ends with a final status and a reason.
-- Source: US-4, JS-5, ADR-014
+- **Done when:** a message that cannot be processed in any of the three queues ends with a final status and a reason.
+- **Depends on:** 19, 20, 21 · **Source:** US-4, JS-5, ADR-014
 
 ### US-5: Track deliveries
 
 **25 - Reading jobs (3 days)**
 - The four `GET` routes of §4.4. Teams of the user from the DMS, kept for 60 seconds. The counts of a page of jobs come from one query.
-- Depends on: 15, 8
-- Done when: a job is visible to the submitter and the members of its teams, and `404` for everyone else.
-- Source: US-5, JS-4, JS-5, JS-6, ADR-016
+- **Done when:** a job is visible to the submitter and the members of its teams, and `404` for everyone else.
+- **Depends on:** 8, 15 · **Source:** US-5, JS-4, JS-5, JS-6, ADR-016
 
 **26 - Status updates (3 days)**
-- `negotiate`, groups per job through `X-Connection-Id`, publishing from every worker and the API after the commit, up to 100 tasks per message. A failed publication is logged and does not stop the work.
-- Depends on: 25, 19
-- Done when: a status changed by any worker appears on the page without an action of the user, and a client that lost its connection shows the right statuses after it reconnects.
-- Source: US-5, JS-4, ADR-013
+- `negotiate`, groups per job through `X-Connection-Id`, publishing from every worker after the commit, up to 100 tasks per message. A failed publication is logged and does not stop the work.
+- **Done when:** a status changed by any worker appears on the page without an action of the user, and a client that lost its connection shows the right statuses after it reconnects.
+- **Depends on:** 19, 25 · **Source:** US-5, JS-4, ADR-013
 
 **27 - Jobs in the SPA (3 days)**
 - Lists of active and past jobs with the name of the submitter. A page of the job: files, destinations, status, reason, integrity result. Counts are re-read at most every 2 seconds.
-- Depends on: 13, 26
-- Done when: a job with 2,000 tasks opens and updates without freezing the page.
-- Source: US-5, JS-4, JS-5, JS-6, JS-8
+- **Done when:** a job with 2,000 tasks opens and updates without freezing the page.
+- **Depends on:** 13, 26 · **Source:** US-5, JS-4, JS-5, JS-6, JS-8
 
 ### US-6: Retrieve a file
 
 **28 - Download link of the DMS (2 days)**
-- `POST /dms/v1/documents/{documentId}/download-url`: the membership check, a link to one blob for 120 seconds with the original file name, signed with a cached delegation key. Every issued link is logged with the user, the document, the team and the time.
+- `POST /dms/v1/documents/{documentId}/download-url` with the link and the log of ADR-015, signed with a cached delegation key.
 - `documentId` in the list of tasks of DocBridge API (§4.4).
-- Depends on: 9, 25
-- Done when: every refusal gives the same `404`, a file sent to two teams can be downloaded by members of both, and a document can be downloaded after its file has left staging.
-- Source: US-6, JS-7, ADR-015
+- **Done when:** every refusal gives the same `404`, a file sent to two teams can be downloaded by members of both, and a document can be downloaded after its file has left staging.
+- **Depends on:** 9, 25 · **Source:** US-6, JS-7, ADR-015
 
 **29 - Download in the SPA (0.5 days)**
 - A button for every delivery that has a `documentId`, and a message if the document is not available.
-- Depends on: 27, 28
-- Done when: the browser saves the file under its original name.
-- Source: US-6, JS-7
+- **Done when:** the browser saves the file under its original name.
+- **Depends on:** 27, 28 · **Source:** US-6, JS-7
 
 ### Launch
 
 **34 - Metrics and alerts (2 days)**
 - OpenTelemetry in all services and workers; one dashboard; the alerts of §7.5.
-- Depends on: 24
-- Done when: every alert was triggered once on purpose in dev.
-- Source: Blueprint §8, ADR-014
+- **Done when:** every alert was triggered once on purpose in dev.
+- **Depends on:** 24 · **Source:** Blueprint §8, ADR-014
 
 **35 - Smoke test and acceptance batch (2 days)**
 - `tools/smoke-test`: sign in, submit, upload, wait until the job is completed, compare the checksums. The number of files and destinations is a parameter. It runs locally and after every deployment to dev.
 - The acceptance batch of 100 files and 20 destinations in dev with the same tool.
-- Depends on: 29, 34
-- Done when: all 2,000 deliveries of the batch are completed.
-- Source: Blueprint §3, §8
+- **Done when:** all 2,000 deliveries of the batch are completed.
+- **Depends on:** 29, 34 · **Source:** Blueprint §3, §8
 
 **36 - Launch (1 day)**
 - The plan of §7.5.
-- Depends on: all steps
-- Done when: all teams have DocBridge turned on, and the metrics of Blueprint §8 are met.
+- **Done when:** all teams have DocBridge turned on, and the metrics of Blueprint §8 are met.
+- **Depends on:** all steps
 
 ### Release 1 total
 
@@ -910,66 +872,60 @@ Optional, if we get to it. Until then users, teams, binders and folders come fro
 
 ### 7.1 Concurrency
 
-| Situation | What happens | Source |
-|---|---|---|
-| Creator AF and Imp. AF work on one job at the same time | Both lock the job row. The second one sees the result of the first and moves the task to pending, so it is queued once | ADR-009 |
-| 100 files of one job are verified at once | The file is read and hashed before the lock. Only a few short statements run under it | ADR-009 |
-| The same message arrives twice | See the last column of §4.5 | ADR-007 |
-| Two workers take the same task | The claim gives a row to only one of them | ADR-009, §3.4 |
-| A worker crashes while delivering | The claim expires. The next delivery of the message or Timer AF takes the task over | ADR-009, ADR-011 |
-| A worker crashes after the DMS stored the document | The next attempt sends the same task ID and gets the existing document | ADR-021 |
-| A worker lost its claim but goes on | Its result is refused, because the number of the attempt has changed | §3.4 |
-| The last two tasks finish at the same moment | Each worker checks the job after its own commit and under the job lock, so one of them sees both | §3.4 |
-| A file is overwritten after verification | Delivery AF reads only the verified version. The unfinished tasks fail with "file changed after verification" | ADR-010 |
-| A file is overwritten **during** its delivery | The task fails, although the verified version may already have reached the DMS. **Accepted (new):** it needs someone who holds the upload link and uploads again | ADR-010 |
-| The file arrives in time, but Imp. AF is late | The arrival time of the blob decides | ADR-011 |
-| The submitter leaves the team before the delivery | The DMS answers `403`, and the task fails with "permission denied" | ADR-016 |
+Every line gets a test (§7.4).
+
+- **Creator AF and Imp. AF on one job at once:** the job lock makes the second one see the result of the first, so a task is queued once (ADR-009)
+- **100 files of one job verified at once:** files are read before the lock, only short statements run under it (ADR-009)
+- **The same message twice:** see the last column of §4.5
+- **Two workers take one task:** the claim gives a row to only one (§3.4)
+- **A worker crashes while delivering:** the claim expires, and the next message or Timer AF takes the task over (ADR-011)
+- **A worker crashes after the DMS stored the document:** the next attempt gets the existing document (ADR-021)
+- **A worker lost its claim but goes on:** its result is refused, because the number of the attempt has changed (§3.4)
+- **The last two tasks finish at once:** each worker checks the job after its own commit and under the lock, so one of them sees both (§3.4)
+- **A file is overwritten after verification:** the unfinished tasks fail with "file changed after verification" (ADR-010)
+- **A file is overwritten during its delivery:** the task fails, although the verified version may already be in the DMS. **Accepted (new):** it needs someone who holds the upload link and uploads again
+- **The file arrives in time, but Imp. AF is late:** the arrival time of the blob decides (ADR-011)
+- **The submitter leaves the team before the delivery:** the task fails with "permission denied" (ADR-016)
 
 ### 7.2 Failure modes
 
-| What is down | Effect | Handling | Recovery |
-|---|---|---|---|
-| Gateway | The whole API is down. Uploads that have a link and deliveries go on | At least two replicas if it runs on Container Apps | By the platform; on a single virtual machine only after a restart (§8, Q1) |
-| Auth Service | No sign-in and no renewal. Issued tokens work for up to 15 minutes | The public keys and service tokens are cached | New deliveries stop when the service token expires, then they are retried |
-| DMS Service | No browsing, submission or downloads: `503`. The job list works for up to 60 seconds from the cache | Nothing is stored for a refused submission. Deliveries are retried after 1, 5 and 15 minutes | An outage of more than about 21 minutes gives "retries exhausted". **Accepted for Release 1:** the user submits these files again; re-running comes with R2-5 |
-| PostgreSQL | All three services answer `503` | The workers do not complete their messages, and Service Bus delivers them again | After 10 attempts a message goes to the dead-letter queue, and Dead-letter AF gives a final status when the database is back |
-| Service Bus | A submission is stored but not queued | The answer is still `201` | Timer AF sends the message later |
-| Crash between commit and message | A job or a task without a message | `queued_at` or `sent_at` stays empty | Timer AF, 2 minutes later at the earliest |
-| Event Grid loses or delays an event | An uploaded file is not verified | Undelivered events go to a separate container | Timer AF finds the file in staging at the deadline, so in the worst case 24 hours later |
-| Staging | No uploads, verification or deliveries | The browser and the workers repeat | The upload goes on with a new link until the deadline |
-| Document storage of the DMS | No downloads, and deliveries fail | Deliveries are retried after 1, 5 and 15 minutes | As for the DMS Service |
-| SignalR Service | No live statuses | Publishing never stops the work | The client reads the job again after it reconnects |
-| Key Vault | No new tokens. If the encryption keys stay unavailable, storage and PostgreSQL stop | Soft delete and purge protection | Restore the key or the access to it (ADR-018) |
-| Dead-letter AF itself fails | Tasks stay without a final status | The alert on a dead-letter queue that is not empty | By hand, then the message is processed again |
+- **Gateway:** the whole API is down; uploads that have a link and deliveries go on. At least two replicas on Container Apps; a single virtual machine comes back only after a restart (§8, Q1)
+- **Auth Service:** no sign-in and no renewal; issued tokens work for up to 15 minutes. Deliveries go on until the cached service token expires, then they are retried
+- **DMS Service:** no browsing, submission or downloads (`503`); the job list works for up to 60 seconds from the cache. Deliveries are retried, but an outage of more than about 21 minutes gives "retries exhausted". **Accepted for Release 1:** the user submits these files again; re-running comes with R2-5
+- **Document storage of the DMS:** no downloads; deliveries as for the DMS Service
+- **PostgreSQL:** all three services answer `503`. Service Bus repeats the messages; after 10 attempts Dead-letter AF gives a final status when the database is back
+- **Service Bus, or a crash between commit and message:** the submission is still accepted, and Timer AF sends the message later, after 2 minutes at the earliest
+- **Event Grid loses an event:** Timer AF finds the file in staging at the deadline, so in the worst case 24 hours later
+- **Staging:** no uploads, verification or deliveries. The upload goes on with a new link until the deadline
+- **SignalR Service:** no live statuses. The client reads the job again after it reconnects
+- **Key Vault:** no new tokens. If the encryption keys stay unavailable, storage and PostgreSQL stop until the key or the access to it is restored (ADR-018)
+- **Dead-letter AF:** tasks stay without a final status. The alert on a dead-letter queue that is not empty fires, and the message is processed again by hand
 
-A crash between storing the bytes and writing the row in `documents` leaves a blob that no document points to. It is not visible to anyone, and the next attempt stores a new one. **Accepted (new)** for Release 1.
+A crash between storing the bytes and writing the row in `documents` leaves a blob that no document points to. Nobody can see it, and the next attempt stores a new one. **Accepted (new)** for Release 1.
 
 ### 7.3 Security and access
 
-| Action | No token | Member of a team | Submitter | Our components |
-|---|---|---|---|---|
-| Sign in, renew the session | Yes | Yes | Yes | – |
-| Browse destinations | – | Own teams | – | – |
-| Submit to a destination | – | Own teams with DocBridge | – | – |
-| See a job | – | If it goes to one of their teams | Yes | – |
-| Get an upload link | – | `403` | Yes | – |
-| Download a document | – | If it belongs to one of their teams | Same rule | – |
-| Store a document | – | – | – | Delivery AF |
+- **Without a token:** only sign-in, renewal of the session and the public keys
+- **Browse destinations:** own teams
+- **Submit to a destination:** own teams with DocBridge
+- **See a job:** the submitter, and members of a team it goes to
+- **Get an upload link:** the submitter; `403` for others who see the job
+- **Download a document:** members of the team it belongs to, also for the submitter
+- **Store a document:** Delivery AF only
 
-- **Existence is not revealed.** Jobs, files and documents of others are `404`. Destinations of others are `403`, with the same answer as for one that does not exist.
-- **Secrets** are only in Key Vault, and each component reads only its own. GitHub holds none (ADR-020).
-- **Links** open one blob for one action and are signed without a storage key (ADR-008, ADR-015).
+Rules for all of them:
+
+- **Existence is not revealed.** Jobs, files and documents of others are `404`. Destinations of others are `403`, the same as for one that does not exist.
+- **Secrets** are only in Key Vault, and each component reads only its own.
 - **Logs (new)** never contain passwords, tokens, links or file names: a link in a log would open the file.
 
 **Accepted risks**
 
-| Risk | Why we accept it | How it is reduced |
-|---|---|---|
-| A disabled user keeps access for up to 15 minutes | Checking every request in Auth Service would tie all services to it | Short tokens; the session ends at once |
-| A user who left a team sees its jobs for up to 60 seconds more | One call to the DMS per read is too slow | Submitting and delivering never use the cache |
-| A user cannot change their password **(new)** | User management is in Release 3 | The passwords are only in `.env` and Key Vault |
-| Someone can lock the sign-in of a user by guessing | Without the lock passwords could be guessed | The limit per IP address; the lock ends after 15 minutes |
-| Files are not scanned for viruses **(new)** | It is not in the Blueprint | Only five file types, checked by content; a download is saved, not opened |
+- **A disabled user keeps access for up to 15 minutes.** Checking every request in Auth Service would tie all services to it
+- **A user who left a team sees its jobs for up to 60 seconds more.** One call to the DMS per read is too slow; submitting and delivering never use the cache
+- **A user cannot change their password (new).** User management is in Release 3; the passwords are only in `.env` and Key Vault
+- **Someone can lock the sign-in of a user by guessing.** Without the lock passwords could be guessed; it ends after 15 minutes, and there is a limit per IP address
+- **Files are not scanned for viruses (new).** It is not in the Blueprint; only five file types are accepted, checked by content, and a download is saved, not opened
 
 ### 7.4 Testing
 
@@ -981,9 +937,9 @@ A crash between storing the bytes and writing the row in `documents` leaves a bl
 - Client: mapping, checksum of known data, states of an upload.
 
 **Integration tests** (PostgreSQL, Azurite and Service Bus emulator in containers)
-- Every row of §7.1 has a test. The most important ones run many times in parallel: Creator AF against Imp. AF, two claims of one task, two last tasks.
-- Every rule in the tables of §3 has a test that tries to break it.
-- Access: every row of §7.3 for a member and a stranger.
+- Every line of §7.1 has a test. The most important ones run many times in parallel: Creator AF against Imp. AF, two claims of one task, two last tasks.
+- Every rule of §3, in the SQL or below it, has a test that tries to break it.
+- Access: every line of §7.3 for a member and a stranger.
 - Repeated messages for every queue, and one unprocessable message for every queue.
 - The five duties of Timer AF.
 - One failed delivery does not stop the others (Blueprint §8).
@@ -1014,7 +970,7 @@ Tests in the browser and load tests are in Release 2 (R2-2). Until then the perf
 | Failure rate | More than 0.1% of the finished tasks of verified files in 24 hours, by the codes of §3.4 | Delivery failure rate |
 | Slow submission | p99 above 500 ms in 15 minutes | Job submission latency |
 | Slow destination browser | p95 of `GET /dms/v1/teams` above 1 second in 15 minutes | Destination browser load time |
-| Stuck work | A task pending for 2 hours after `next_attempt_at` (several full batches in a row can take more than an hour), or a job not queued for 10 minutes | Every delivery ends with a final status |
+| Stuck work | A task pending for 4 hours after `next_attempt_at` (100 files of 1 GB to 20 destinations can take up to 3 hours 20 minutes), or a job not queued for 10 minutes | Every delivery ends with a final status |
 | Availability | The health check of the Gateway fails for 5 minutes | Design target of 99.9% |
 | Encryption keys | Any refused access to a key | Encryption at rest |
 
