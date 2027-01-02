@@ -94,5 +94,5 @@
 <rect x="40" y="1544" width="1550" height="92" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
 <text x="60" y="1572" fill="#7fe0b0" font-size="14" font-weight="700">Rules</text>
 <text x="60" y="1596" fill="#f0f0f0" font-size="14">Only the submitter can change destinations. DocBridge API checks every rule itself, whatever the interface shows.</text>
-<text x="60" y="1616" fill="#f0f0f0" font-size="14">A delivered document cannot be taken back in Release 1.</text>
+<text x="60" y="1616" fill="#f0f0f0" font-size="14">A delivered document cannot be taken back by removing its destination.</text>
 </svg>

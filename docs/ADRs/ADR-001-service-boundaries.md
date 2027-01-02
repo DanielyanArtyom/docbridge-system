@@ -80,7 +80,8 @@ Only the calls listed here may appear on the diagrams and in the TDD. All API ca
 | Client | Staging (Azure Blob) | Upload file content directly | Short-lived SAS link issued by DocBridge API |
 | Client | Document storage of the DMS (Azure Blob) | Download a document directly | Short-lived SAS link issued by the DMS Service |
 | Client | SignalR Service | Receive status updates | Short-lived token issued by DocBridge API |
-| DocBridge API, Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF | SignalR Service | Publish status changes. DocBridge API also decides which client receives which job (ADR-013) | Service |
+| Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF | SignalR Service | Publish status changes (ADR-013) | Service |
+| DocBridge API | SignalR Service | Decide which client receives the updates of which job (ADR-013) | Service |
 | DocBridge API | DMS Service | Ask whether the user may use these destinations, and which teams the user is in. The DMS decides, DocBridge only asks | User |
 | Gateway | Auth Service | Get the public keys that verify a JWT | Service |
 | DMS Service, DocBridge API | Auth Service | Get the same public keys: each service verifies the token itself as well (ADR-005) | Service |

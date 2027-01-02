@@ -28,6 +28,7 @@
 | 16 | User management moved to Release 3: US-2, JS-10, administrators, password change (§2, §5.2, §6, §8). In Release 1 users, teams, binders and folders come from the initial data | 02.01.2027 | Artyom |
 | 17 | Documents are downloaded from the DMS, not through DocBridge (§2, §5.2, US-6, §7, §8) | 02.01.2027 | Artyom |
 | 18 | US-7 and JS-9 moved to Release 3 together with the status "cancelled" (§2, §3, §5.2, §6, §8) | 02.01.2027 | Artyom |
+| 19 | The status "cancelled" comes in Release 2 with job cancellation, US-7 uses it (§6, §8) | 02.01.2027 | Artyom |
 
 ---
 
@@ -354,7 +355,7 @@ Any member of a team the file was delivered to can download it, including a file
 
 ### US-7: Change destinations (Release 3)
 
-Adds a final status to tasks and jobs: **cancelled**.
+A removed destination gets the final status **cancelled**, which comes in Release 2 with job cancellation.
 
 **Flow**
 1. The user opens a job they submitted and selects a file that is verified and still in staging, or is waiting to be uploaded.
@@ -463,7 +464,7 @@ High-level only; details after Release 1 learnings.
 - Multi-region routing per destination
 - Load test against the design targets of §3
 - File deletion everywhere, including the delete request from the DMS to DocBridge
-- Job cancellation
+- Job cancellation, which adds the final status "cancelled" to tasks and jobs
 - Re-run of failed tasks in one action
 - Richer delivery reporting (per-destination summaries, export)
 - Edge throttling tuned per client organization

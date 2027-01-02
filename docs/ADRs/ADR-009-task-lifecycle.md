@@ -88,7 +88,7 @@ Specifics of the decision:
 | in-progress | failed | The claim of the last attempt expired (ADR-011) | Timer AF |
 | pending, in-progress | failed | The file was overwritten after verification (ADR-010) | Imp. AF |
 
-  Completed and failed are final. Release 3 adds a third final status, cancelled, with its own transitions (ADR-012).
+  Completed and failed are final. Release 2 adds a third final status, cancelled, with job cancellation. Release 3 uses it for removed destinations (ADR-012).
 - **Creator AF**, in one transaction: lock the job row, insert the missing tasks as awaiting upload, move the tasks of already verified files to pending, fail the tasks of files that already failed verification, mark the job's tasks as created, commit.
 - **Imp. AF**, in one transaction: lock the job row, record the file as verified, move those of its tasks that already exist from awaiting upload to pending, commit. Tasks that do not exist yet are left to Creator AF. If the verification failed, record that and fail the awaiting tasks instead.
 - **One rule for all changes to a job.** Timer AF and Dead-letter AF take the same job row lock. Delivery AF changes one task at a time with a conditional update on the task row and does not lock the job.

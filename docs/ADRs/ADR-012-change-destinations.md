@@ -98,7 +98,7 @@ The database enforces the last two rules as well: a unique index on job, file an
 
 ### What it adds to Release 1
 
-- **Status cancelled.** A third final status of a task (ADR-009), set only by DocBridge API. Aggregate job status: cancelled tasks are left out; a job whose tasks are all cancelled is cancelled. They do not count in the delivery failure rate either.
+- **Status cancelled.** A third final status of a task (ADR-009), set only by DocBridge API. It comes in Release 2 with job cancellation, and this decision uses it. Aggregate job status: cancelled tasks are left out; a job whose tasks are all cancelled is cancelled. They do not count in the delivery failure rate either.
 - **Access.** A cancelled destination does not give its team access to the job.
 - **Unique task.** The unique index on job, file and destination leaves out cancelled tasks.
 - **Lost messages.** Two quick additions must not hide a lost Jobs message from Timer AF (ADR-011), so a job gets a revision number.
