@@ -2,11 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
-| Date | 28.12.2026 |
+| Status | Proposed; planned for Release 3 |
+| Date | 02.01.2027 |
 | Related | Blueprint PAS-001 §2 Key Terminologies, §4 JS-9, §5 High level design, §6 US-4, US-7, ADR-001, ADR-006, ADR-007, ADR-009, ADR-011, ADR-013, ADR-014, ADR-015 |
 
 This number used to belong to a draft about file deletion, which was never accepted. Deletion is part of Release 2 and will get a new number.
+
+**Not built in Release 1.** Release 1 has no way to change the destinations of a submitted job and no status "cancelled". The design is kept here for Release 3.
 
 ## Context
 
@@ -93,6 +95,16 @@ The database enforces the last two rules as well: a unique index on job, file an
 - **Who.** Only the submitter. Another user who may see the job gets 403, and everyone else gets 404.
 - **End of the job.** The job completes when its last task becomes final, and cancelling can be what completes it. An added destination makes a completed job active again, and the 30 days are counted anew from its next completion (ADR-011).
 - **Status updates.** DocBridge API publishes the cancellation, and Creator AF publishes the new tasks (ADR-013).
+
+### What it adds to Release 1
+
+- **Status cancelled.** A third final status of a task (ADR-009), set only by DocBridge API. Aggregate job status: cancelled tasks are left out; a job whose tasks are all cancelled is cancelled. They do not count in the delivery failure rate either.
+- **Access.** A cancelled destination does not give its team access to the job.
+- **Unique task.** The unique index on job, file and destination leaves out cancelled tasks.
+- **Lost messages.** Two quick additions must not hide a lost Jobs message from Timer AF (ADR-011), so a job gets a revision number.
+- **Upload deadline.** Destinations added later do not extend it, because it belongs to the file.
+- **Retention.** Before Timer AF deletes the files of a job, it checks under the job row lock that the job is still completed, and marks its files as removed. So no destination can be added to a file that is about to go.
+- **Publisher.** DocBridge API also publishes status changes (ADR-013).
 
 We knowingly accept that new tasks appear shortly after the request, that messages of cancelled tasks pass through the queue for nothing, and that a delivery cannot be stopped once its first attempt has started.
 

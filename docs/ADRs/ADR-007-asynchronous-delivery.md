@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 28.12.2026 |
-| Related | Blueprint PAS-001 §3 Definition of Done, §4 JS-3, JS-4, JS-5, §5 High level design, §6 US-4, US-7, ADR-002, ADR-003, ADR-006, ADR-009, ADR-012, ADR-014 |
+| Related | Blueprint PAS-001 §3 Definition of Done, §4 JS-3, JS-4, JS-5, §5 High level design, §6 US-4, ADR-002, ADR-003, ADR-006, ADR-009, ADR-012, ADR-014 |
 
 ## Context
 
@@ -14,10 +14,9 @@ The requirements that shape how a submission becomes deliveries:
 
 - **Fast acknowledgement.** The API confirms a submission in under 500 ms at p99, regardless of batch size, and the new job appears in the user's list right away (JS-3).
 - **Independence.** Every task has its own status, and one failed delivery never blocks or cancels the others (JS-4).
-- **Retries and no silent loss.** Transient failures are retried 3 times; every delivery ends as completed or failed with a reason, unless the submitter cancels it (JS-5, US-7, §3 Reliability).
+- **Retries and no silent loss.** Transient failures are retried 3 times; every delivery ends as completed or failed with a reason (JS-5, §3 Reliability).
 - **Volume.** The design target is 90,000 deliveries per day, arriving in bursts of up to 2,000 tasks per submission.
 - **Files arrive after the submission.** The client uploads files only after the API has accepted the job (ADR-008), so a task can exist before its file does. It is queued for delivery only when both the task and its verified file exist (ADR-009).
-- **Destinations change later.** The submitter can add destinations to a job after the submission (US-7).
 
 The workers run on Azure Functions (ADR-003) and keep their state in the DocBridge database (ADR-006). Queues are Azure Service Bus (ADR-002), which delivers each message at least once: after a crash or a lock timeout, the same message can arrive again.
 
@@ -77,10 +76,10 @@ This is the only option where the API's work stays the same for any batch size a
 Specifics of the decision:
 
 - **Messages carry IDs, not data.** The Jobs message holds only the job ID, and a Tasks message holds only the task ID. The submission itself (files, checksums, mapping to destinations) is stored with the job in the DocBridge database. This keeps messages far below Service Bus size limits for any batch.
-- **The API does not write the pairs as rows.** It stores the job, its files (up to 100) and its destinations (up to 20) in one transaction. The mapping of files to destinations is one field of the job, so 2,000 pairs do not become 2,000 inserts while the user waits. Creator AF expands the mapping into task rows. Destinations added later take the same path: the API adds them to the job and sends its ID to the Jobs queue again, and Creator AF creates only the missing tasks (ADR-012).
+- **The API does not write the pairs as rows.** It stores the job, its files (up to 100) and its destinations (up to 20) in one transaction. The mapping of files to destinations is one field of the job, so 2,000 pairs do not become 2,000 inserts while the user waits. Creator AF expands the mapping into task rows. Creator AF creates only the tasks that are missing, so in Release 3 destinations added later can take the same path (ADR-012).
 - **Recovery for a lost Jobs message.** The API stores the job first, then sends the message, then marks the job as queued. If the API crashes in between, the job stays unqueued. Timer AF (ADR-003) finds jobs that have stayed unqueued past a short grace period and sends their messages again. No submission is left without tasks.
 - **Repeated submission.** The client sends a unique key with each submission. If the same user sends the same key again, for example after a double click or a lost connection, the API returns the existing job instead of creating a second one.
-- **Every worker is idempotent.** Among the tasks that are not cancelled, a task is unique per job, file and destination, enforced by a unique index in the database (ADR-006), so a repeated Jobs message creates no duplicate tasks. Delivery AF claims a task with a conditional update from "pending" to "in-progress" and skips a task that is already completed, failed or cancelled.
+- **Every worker is idempotent.** A task is unique per job, file and destination, enforced by a unique index in the database (ADR-006), so a repeated Jobs message creates no duplicate tasks. Delivery AF claims a task with a conditional update from "pending" to "in-progress" and skips a task that is already completed or failed.
 - **Delivery throughput is capped.** The maximum number of instances and the number of deliveries per instance are set so that the DMS Service is not overloaded by a burst of 2,000 tasks. On Flex Consumption the maximum number of instances is one setting for a whole Function app, and the other workers do not need this limit, so Delivery AF gets a Function app of its own; the other workers share a second one.
 - **Out of scope here.** How a task becomes ready once its file is verified (the Creator AF / Imp. AF race) is decided in ADR-009. Retry counts and dead-letter handling are decided in ADR-014.
 

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 28.12.2026 |
-| Related | Blueprint PAS-001 §2 Key Terminologies, §4 JS-4, §5 High level design, §6 US-4, US-7, ADR-006, ADR-007, ADR-008, ADR-011, ADR-012, ADR-014 |
+| Related | Blueprint PAS-001 §2 Key Terminologies, §4 JS-4, §5 High level design, §6 US-4, ADR-006, ADR-007, ADR-008, ADR-011, ADR-012, ADR-014 |
 
 ## Context
 
@@ -12,7 +12,7 @@ A task is one file–destination pair. It is created by Creator AF from the Jobs
 
 A task goes on the Tasks queue only when both the task and its verified file exist, whichever happens last (Blueprint §2 Task lifecycle). This must happen exactly once per task, and a task must never be left waiting because each worker assumed the other would queue it. If Creator AF reads the file as unverified while Imp. AF, at the same moment, finds no tasks to queue, the task is stuck for good.
 
-Other components change task status too: Delivery AF while delivering, Timer AF when the upload deadline passes (ADR-011), and DocBridge API when the submitter cancels a task (ADR-012). The user sees each task's status and an aggregate status of the job (JS-4).
+Other components change task status too: Delivery AF while delivering, and Timer AF when the upload deadline passes (ADR-011). The user sees each task's status and an aggregate status of the job (JS-4).
 
 The DocBridge database is PostgreSQL (ADR-006). The job is stored with the mapping of its files to destinations (ADR-007). Service Bus delivers each message at least once.
 
@@ -30,7 +30,7 @@ Creator AF and Imp. AF each take a row lock on the job record before they change
 |---|---|
 | Correct in any order: the worker that runs second always sees what the first one committed | Imp. AF runs for files of the same job wait for each other on one row, so the locked transactions must stay short |
 | Plain SQL in PostgreSQL (`SELECT … FOR UPDATE`); no extra infrastructure | Messages are sent after the commit, so a crash between commit and send needs a recovery path |
-| The same rule covers every other change to the tasks of a job: upload deadline, added and removed destinations | |
+| The same rule covers every other change to the tasks of a job: upload deadline, dead-letter handling, and in Release 3 added and removed destinations | |
 | Easy to reason about and to test | |
 
 ### 2. Serializable isolation
@@ -76,12 +76,10 @@ Specifics of the decision:
 | From | To | When | Who |
 |---|---|---|---|
 | — | awaiting upload | Task created | Creator AF |
-| — | cancelled | The submitter removes the destination before its task is created (ADR-012) | DocBridge API |
 | — | failed | The tasks could not be created (ADR-014) | Dead-letter AF |
 | awaiting upload | pending | Task exists and its file is verified | Creator AF or Imp. AF, whichever runs second |
 | awaiting upload | failed | Upload deadline passed ("file was not uploaded"), or verification failed ("file failed verification: …") | Timer AF; Imp. AF or Creator AF, whichever runs second |
 | awaiting upload | failed | The upload event could not be processed (ADR-014) | Dead-letter AF |
-| awaiting upload, or pending with no delivery attempt yet | cancelled | The submitter removes the destination (US-7) | DocBridge API |
 | pending | in-progress | A worker claims the task | Delivery AF |
 | in-progress | completed | Delivered and verified at the destination | Delivery AF |
 | in-progress | pending | Transient failure, retry scheduled (ADR-014) | Delivery AF |
@@ -90,14 +88,14 @@ Specifics of the decision:
 | in-progress | failed | The claim of the last attempt expired (ADR-011) | Timer AF |
 | pending, in-progress | failed | The file was overwritten after verification (ADR-010) | Imp. AF |
 
-  Completed, failed and cancelled are final.
+  Completed and failed are final. Release 3 adds a third final status, cancelled, with its own transitions (ADR-012).
 - **Creator AF**, in one transaction: lock the job row, insert the missing tasks as awaiting upload, move the tasks of already verified files to pending, fail the tasks of files that already failed verification, mark the job's tasks as created, commit.
 - **Imp. AF**, in one transaction: lock the job row, record the file as verified, move those of its tasks that already exist from awaiting upload to pending, commit. Tasks that do not exist yet are left to Creator AF. If the verification failed, record that and fail the awaiting tasks instead.
-- **One rule for all changes to a job.** Timer AF (deadline, retention) and DocBridge API (destination changes) take the same job row lock. Delivery AF changes one task at a time with a conditional update on the task row and does not lock the job.
+- **One rule for all changes to a job.** Timer AF and Dead-letter AF take the same job row lock. Delivery AF changes one task at a time with a conditional update on the task row and does not lock the job.
 - **A claim expires.** When Delivery AF takes a task, it records until when the claim is valid and extends it while it works. If the worker crashes, the claim expires and the next delivery of the same message takes the task over. That message can also come too early, while the claim is still valid, and is then skipped. So Timer AF looks for expired claims and queues such tasks again (ADR-011). Without this, a crashed task would stay in-progress for good.
 - **Short transactions.** No network calls inside a locked transaction: Imp. AF reads the blob and checks the checksum before it takes the lock, and messages are sent after the commit.
 - **Queue after commit, with recovery.** After the commit, the worker sends one Tasks message per task it moved to pending and marks each as sent. Timer AF re-sends pending tasks that stayed unsent past a short grace period (ADR-011). A duplicate message is harmless, because Delivery AF claims a task with a conditional update (ADR-007).
-- **Aggregate job status is derived, not stored.** It is calculated from task counts when read, and cancelled tasks are left out: *in progress* while the tasks are not created yet or any task is not final; *completed* when all tasks completed; *completed with failures* when some completed and some failed; *failed* when none completed and at least one failed; *cancelled* when all tasks are cancelled. Because it is never stored, it cannot drift from the tasks.
+- **Aggregate job status is derived, not stored.** It is calculated from task counts when read: *in progress* while the tasks are not created yet or any task is not final; *completed* when all tasks completed; *completed with failures* when some completed and some failed; *failed* when none completed. Because it is never stored, it cannot drift from the tasks.
 
 We knowingly accept that work on one job is serialized on its row, that every change to the tasks of a job must follow the lock rule, and that a recovery sweep is needed for the gap between commit and send.
 

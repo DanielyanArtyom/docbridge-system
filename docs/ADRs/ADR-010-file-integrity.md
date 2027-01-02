@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 28.12.2026 |
-| Related | Blueprint PAS-001 §2 Key Terminologies, §3 Security, §4 JS-2, JS-8, §6 US-4, US-5, ADR-008, ADR-009, ADR-012, ADR-015, ADR-021 |
+| Related | Blueprint PAS-001 §2 Key Terminologies, §3 Security, §4 JS-2, JS-8, §6 US-4, US-5, ADR-008, ADR-009, ADR-021 |
 
 ## Context
 
@@ -56,7 +56,7 @@ Specifics of the decision:
 
 - **In the browser.** The client hashes each file with an incremental SHA-256 library in a Web Worker, so the UI stays responsive (JS-2). The hash is part of the submission (ADR-008).
 - **After upload.** Imp. AF reads the blob as a stream, calculates its SHA-256, and compares it with the submitted hash, together with the size and the type by content (ADR-008). It records the result and the blob's ETag. A mismatch fails the file's tasks with the reason "file failed verification: checksum mismatch" (ADR-009).
-- **No change after verification.** Delivery AF reads the blob only with the ETag recorded at verification (`If-Match`). If the blob was overwritten after verification, the read fails and the task fails with the reason "file changed after verification". A repeated upload event for a verified file is ignored if the ETag is the same, because a queue can deliver an event twice. If the ETag differs, the file was overwritten: its tasks that are not finished fail with the same reason, and the file no longer counts as verified, so it cannot be downloaded (ADR-015) or sent to more destinations (ADR-012).
+- **No change after verification.** Delivery AF reads the blob only with the ETag recorded at verification (`If-Match`). If the blob was overwritten after verification, the read fails and the task fails with the reason "file changed after verification". A repeated upload event for a verified file is ignored if the ETag is the same, because a queue can deliver an event twice. If the ETag differs, the file was overwritten: its tasks that are not finished fail with the same reason, and the file no longer counts as verified. Documents that were already delivered are the verified version and stay valid.
 - **During delivery.** Delivery AF calculates the SHA-256 while it streams the file to the DMS and sends the submitted hash with it. The DMS Service calculates the hash of the bytes it received and creates the document only if the two match (ADR-021). Otherwise it rejects the file, and Delivery AF fails the task; there is nothing to remove.
 - **Recorded per task.** Each task stores the submitted hash, the hash calculated at delivery and the result of the comparison. This is the integrity result shown on each delivered file (JS-8, US-5). It is kept after the file leaves staging.
 

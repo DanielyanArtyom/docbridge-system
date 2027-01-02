@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 28.12.2026 |
-| Related | Blueprint PAS-001 §2 Context, §5 High level design, §6 US-2, §8 Releases, ADR-001, ADR-006, ADR-007, ADR-008, ADR-010, ADR-011, ADR-015, ADR-018, ADR-020 |
+| Related | Blueprint PAS-001 §2 Context, §5 High level design, §8 Releases, ADR-001, ADR-006, ADR-007, ADR-008, ADR-010, ADR-011, ADR-015, ADR-018, ADR-020 |
 
 ## Context
 
@@ -72,7 +72,7 @@ Release 1 has one organization and has to prove that the pipeline works. Several
 
 Specifics of the decision:
 
-- **The region of a team is set automatically.** The DMS takes it from its deployment settings when a team is created. The administrator does not choose it (US-2).
+- **The region of a team is set automatically.** The DMS takes it from its deployment settings when a team is created. It is not part of the initial data (ADR-020).
 - **DocBridge stores the region with each destination** when it is added to a job (ADR-001). In Release 1 it is only stored and has no effect on processing.
 - **The region is a parameter of the deployment** (ADR-020), not a constant in code. The region has to offer every Azure service we use.
 
@@ -80,7 +80,7 @@ What Release 2 would change if it follows option 2:
 
 - a file gets one upload link and one verified copy per region it is sent to (ADR-008, ADR-010);
 - tasks go to the queue of their region (ADR-007);
-- retention covers every copy (ADR-011), and a download comes from a region of the user's team (ADR-015);
+- retention covers every copy (ADR-011), and a download comes from the document storage in the region of the team (ADR-015);
 - each region has its own encryption keys (ADR-018).
 
 What stays open until Release 2: where the list of teams and their members is stored when there are two regions, and whether names of files, teams and users may leave their region.

@@ -8,9 +8,9 @@
 
 ## Context
 
-The client is a single-page application: static HTML, JavaScript and CSS. One app serves both users and administrators (Blueprint §5). The files are public and hold no data.
+The client is a single-page application: static HTML, JavaScript and CSS (Blueprint §5). The files are public and hold no data.
 
-The SPA calls the services through the Gateway (ADR-005), uploads and downloads files directly to and from staging storage (ADR-008), and receives status updates from SignalR Service (ADR-013). The design target for availability is 99.9%, and deployment must be fully automated (§3).
+The SPA calls the services through the Gateway (ADR-005), uploads files directly to staging (ADR-008), downloads documents directly from the storage of the DMS (ADR-015), and receives status updates from SignalR Service (ADR-013). The design target for availability is 99.9%, and deployment must be fully automated (§3).
 
 The classic Azure CDN is not an option: since 15.08.2025 no new profile can be created, and the service ends on 30.09.2027. Its replacement is Azure Front Door.
 

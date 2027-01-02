@@ -4,20 +4,20 @@
 |---|---|
 | Status | Proposed |
 | Date | 28.12.2026 |
-| Related | Blueprint PAS-001 §2 Key Terminologies, §3 Definition of Done, §4 JS-1, JS-3, JS-4, JS-6, §5 High level design, §6 US-3, US-7, ADR-001, ADR-002, ADR-003, ADR-009, ADR-012, ADR-018 |
+| Related | Blueprint PAS-001 §2 Key Terminologies, §3 Definition of Done, §4 JS-1, JS-3, JS-4, JS-6, §5 High level design, §6 US-3, ADR-001, ADR-002, ADR-003, ADR-009, ADR-018 |
 
 ## Context
 
 Each service owns its own storage, and other services read its data only through its API: no cross-service joins (ADR-001). There are three storages to choose. Files themselves live in Blob Storage, not in a database.
 
-- **Auth storage** holds users, their roles, credentials (password hashes) and sessions. It is small, every login reads it, and an email must be unique.
+- **Auth storage** holds users, their credentials (password hashes) and sessions. It is small, every login reads it, and an email must be unique.
 - **DMS storage** holds teams, team membership, binders, nested folders and document records. Every access decision depends on it.
 - **DocBridge storage** holds jobs, files, tasks and integrity results. It is written by DocBridge API and by the workers: Creator AF, Imp. AF, Delivery AF, Timer AF and Dead-letter AF (ADR-003).
 
 What DocBridge storage has to handle:
 
-- **Volume.** The design target of 90,000 deliveries per day means 90,000 task rows per day. Each task changes status several times (awaiting upload → pending → in-progress → completed / failed, or cancelled), and a single submission creates up to 2,000 tasks at once.
-- **Atomic state changes.** Creator AF and Imp. AF race: a task goes on the Tasks queue only when the task exists and its file is verified, whichever happens last (ADR-009). A user can also cancel a task at the moment a worker takes it (US-7). This needs transactions or conditional updates, so that only one side wins.
+- **Volume.** The design target of 90,000 deliveries per day means 90,000 task rows per day. Each task changes status several times (awaiting upload → pending → in-progress → completed / failed), and a single submission creates up to 2,000 tasks at once.
+- **Atomic state changes.** Creator AF and Imp. AF race: a task goes on the Tasks queue only when the task exists and its file is verified, whichever happens last (ADR-009). Two workers can also take the same task at the same moment. This needs transactions or conditional updates, so that only one side wins.
 - **Queries.** A user sees the jobs they submitted and the jobs with a destination in their teams, including teammates' jobs (JS-6). Each job shows an aggregate status derived from its tasks (JS-4). Past jobs remain visible with the final status and failure reason of every delivery.
 
 What DMS storage has to handle:
@@ -98,7 +98,7 @@ Specifics of the decision:
 
 - Each service gets its own database: Auth DB, DMS DB and DocBridge DB. The three databases share one Flexible Server in Release 1 to save cost, but each service connects with its own Managed Identity, mapped to a database role that has rights only on its own database. This keeps the ownership rule of ADR-001: DocBridge cannot read credentials or team membership, and the DMS cannot read jobs.
 - **Tiers.** The dev environment uses the Burstable tier. Production uses General Purpose without a standby in Release 1. Its SLA is 99.9%, and a standby can be enabled later on the same server.
-- Document files of the DMS live in their own Blob Storage account, separate from staging. Only the DMS Service has access to it.
+- Document files of the DMS live in their own Blob Storage account, separate from staging. Only the DMS Service has access to it; a browser reads one document with a short-lived link from the DMS Service (ADR-015).
 - DocBridge API and the DocBridge workers (ADR-003) share the DocBridge database: they are one service in the sense of ADR-001.
 - In the cloud, services connect through Microsoft Entra authentication, so no database password exists. Locally, the PostgreSQL container uses a password from an environment variable.
 - Code uses only standard PostgreSQL features, without Azure-specific extensions, so that portability holds. `citext` (case-insensitive email in Auth DB) is allowed: it ships with PostgreSQL itself.

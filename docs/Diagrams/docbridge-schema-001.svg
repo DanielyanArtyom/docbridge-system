@@ -68,7 +68,7 @@
   <path class="e" d="M686,261 H1615 V407"/>
   <path class="e" d="M968,261 V407"/>
   <path class="e" d="M1281,261 V407"/>
-  <text class="l m" x="1281" y="330">destinations, admin UI</text>
+  <text class="l m" x="1281" y="330">destinations</text>
   <circle cx="968" cy="261" r="3.5" fill="#e8e8e8"/>
   <circle cx="1281" cy="261" r="3.5" fill="#e8e8e8"/>
 
@@ -79,9 +79,9 @@
   <path class="r2" d="M1389,462 H1507"/>
   <text class="l m" x="1448" y="480">delete file (R2)</text>
 
-  <!-- Auth -> DMS: memberships of a new user -->
-  <path class="e" d="M1056,447 H1173"/>
-  <text class="l m" x="1114" y="439">add to teams</text>
+  <!-- Auth -> DMS: memberships of a new user (Release 3) -->
+  <path class="r2" d="M1056,447 H1173"/>
+  <text class="l m" x="1114" y="439">add to teams (R3)</text>
 
   <!-- Services -> storages -->
   <path class="e" d="M948,486 V613"/>
@@ -236,5 +236,5 @@
   <rect x="40" y="948" width="22" height="14" rx="3" class="asb"/><text x="72" y="960" fill="#dddddd" font-size="13">Azure Service Bus (ASB) queue</text>
   <rect x="40" y="970" width="22" height="14" rx="3" class="dlq"/><text x="72" y="982" fill="#dddddd" font-size="13">Dead-letter queue (DLQ)</text>
   <path d="M40,1004 H62" stroke="#e8e8e8" stroke-width="1.6" stroke-dasharray="5 4"/><text x="72" y="1008" fill="#dddddd" font-size="13">direct / out-of-band transfer</text>
-  <path d="M40,1030 H62" stroke="#8d8d8d" stroke-width="1.6" stroke-dasharray="3 4"/><text x="72" y="1034" fill="#dddddd" font-size="13">R2: planned for Release 2</text>
+  <path d="M40,1030 H62" stroke="#8d8d8d" stroke-width="1.6" stroke-dasharray="3 4"/><text x="72" y="1034" fill="#dddddd" font-size="13">R2, R3: planned for Release 2, 3</text>
 </svg>

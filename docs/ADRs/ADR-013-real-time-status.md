@@ -4,13 +4,13 @@
 |---|---|
 | Status | Proposed |
 | Date | 28.12.2026 |
-| Related | Blueprint PAS-001 §4 JS-4, JS-6, §5 High level design, §6 US-5, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-009, ADR-012, ADR-014, ADR-016, ADR-022 |
+| Related | Blueprint PAS-001 §4 JS-4, JS-6, §5 High level design, §6 US-5, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-009, ADR-014, ADR-016, ADR-022 |
 
 ## Context
 
 Task statuses update automatically, without any action from the user (JS-4, US-5).
 
-Statuses are changed by workers on Azure Functions: Creator AF, Imp. AF, Delivery AF, Timer AF and Dead-letter AF (ADR-003, ADR-009, ADR-014), and by DocBridge API when the submitter cancels a task (ADR-012). The HTTP services run on Container Apps (ADR-004) behind the Gateway (ADR-005).
+Statuses are changed by workers on Azure Functions: Creator AF, Imp. AF, Delivery AF, Timer AF and Dead-letter AF (ADR-003, ADR-009, ADR-014). The HTTP services run on Container Apps (ADR-004) behind the Gateway (ADR-005).
 
 The system is designed for 200 concurrent users. A user may see only the jobs they submitted and the jobs with a destination in their teams (JS-6), so a status update must reach only users who may see that job. The DocBridge database is the source of truth for every status (ADR-009).
 
@@ -69,7 +69,7 @@ Specifics of the decision:
 
 - **Connection.** When the app starts, the client asks DocBridge API for a connection, through the Gateway and with its JWT. The API returns the address of SignalR Service and a short-lived token for the user. The browser then connects straight to SignalR Service, not through the Gateway.
 - **No separate subscription.** SignalR Service knows only connections, so somebody has to tell it which connection gets the updates of which job. DocBridge API does this when the client reads a job or the list of jobs. The request names the connection. The API checks the access as for any read (US-5), adds the connection to the group of each job it is about to return, and only then reads the statuses, so no change slips in between. The client cannot join a group by itself.
-- **Publishers.** Every component that changes a task status publishes it to the job's group after its database commit: Creator AF, Imp. AF, Delivery AF, Timer AF, Dead-letter AF, and DocBridge API when a task is cancelled (ADR-012). They sign in to SignalR Service through Managed Identity, without a key.
+- **Publishers.** Every component that changes a task status publishes it to the job's group after its database commit: Creator AF, Imp. AF, Delivery AF, Timer AF and Dead-letter AF. They sign in to SignalR Service through Managed Identity, without a key.
 - **Content.** A message carries the task ID, the new status and the failure reason, never names of files, teams or people. The client loads tasks page by page, so it does not calculate the aggregate job status itself: it re-reads the counts and the status from DocBridge API, at most once every 2 seconds (ADR-009).
 - **Best effort.** The database is the source of truth, and a lost message does no harm. SignalR Service does not keep the groups of a connection after a reconnect. After a reconnect the client reads the job again, which returns the current statuses and turns the updates on again.
 - **Losing access.** DocBridge does not learn that a user was removed from a team, because the DMS does not call it (ADR-001). Their open connection keeps receiving the updates of the jobs it already gets. Every new read of a job is checked again.

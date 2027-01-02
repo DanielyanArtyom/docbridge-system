@@ -81,5 +81,5 @@
 <rect x="40" y="1240" width="1550" height="92" rx="8" fill="#1f2a24" stroke="#3fbf7f" stroke-width="1.5" stroke-dasharray="6 5"/>
 <text x="60" y="1268" fill="#7fe0b0" font-size="14" font-weight="700">Details</text>
 <text x="60" y="1292" fill="#f0f0f0" font-size="14">For every failed task the job shows the file, the destination and the reason.</text>
-<text x="60" y="1312" fill="#f0f0f0" font-size="14">A user receives updates only for the jobs they may see. Cancelled destinations do not count.</text>
+<text x="60" y="1312" fill="#f0f0f0" font-size="14">A user receives updates only for the jobs they may see.</text>
 </svg>

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Date | 28.12.2026 |
+| Date | 02.01.2027 |
 | Related | Blueprint PAS-001 §3 Operability, Security, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-017, ADR-018, ADR-019, ADR-022 |
 
 ## Context
@@ -74,7 +74,7 @@ Specifics of the decision:
   4. Database migrations.
   5. New Container Apps revisions, Function apps, Static Web Apps.
 - **Migrations run inside our network.** Each service has its own EF Core migration bundle, packed as a container. The pipeline starts it as a Container Apps job in the environment of the services, waits for the result and stops if it failed. The databases stay closed to the internet, and GitHub needs no access to them.
-- **Initial data.** Two super administrators (ADR-016) and the starting teams, binders and folders are created by a script that runs as the same kind of job. Auth Service and the DMS Service each have their own part and write only to their own database. Production gets only the two super administrators and the credentials record of our own components (ADR-016), without teams, binders and folders. The first passwords are secrets in Key Vault, put there once during the initial credentials setup. The script can run again without creating anything twice.
+- **Initial data.** Users, teams, binders, folders, team membership and the credentials record of our own components (ADR-016) are created by a script that runs as the same kind of job. Auth Service and the DMS Service each have their own part and write only to their own database. The data is the same in every environment, including production. The list is in the repository without passwords; the passwords are secrets in Key Vault, put there once during the initial credentials setup. The script can run again: it adds what is new, creates nothing twice, and updates two flags, which may differ between environments: whether a user is disabled, and whether a team has DocBridge enabled.
 - **Gateway.** It is described in Bicep and deployed by the same pipeline, wherever it runs (ADR-005).
 - **Backward-compatible migrations.** Migrations run before the new code. They must work with both the old and the new code version, so the old revision keeps running during a rolling update (ADR-004).
 - **Configuration.** Infrastructure outputs (endpoints, resource names) become app settings. Secrets stay in Key Vault and are referenced by name; Bicep never handles secret values.

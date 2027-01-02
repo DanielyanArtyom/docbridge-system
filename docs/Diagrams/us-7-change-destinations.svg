@@ -16,7 +16,7 @@
       .nt { fill: #f0f0f0; font-size: 12.5px; text-anchor: middle; }
 </style></defs>
 <rect width="1630" height="1666" fill="#141414"/>
-<text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-7: Change destinations</text>
+<text x="40" y="48" fill="#ffffff" font-size="28" font-weight="700">US-7: Change destinations (Release 3)</text>
 <text x="40" y="74" fill="#bdbdbd" font-size="14">Flow: open a submitted job → add or remove destinations of a file</text>
 <text x="1590" y="48" fill="#bdbdbd" font-size="13" text-anchor="end">solid: request · dashed: response or direct transfer</text>
 <line class="life" x1="165" y1="170" x2="165" y2="1514"/>

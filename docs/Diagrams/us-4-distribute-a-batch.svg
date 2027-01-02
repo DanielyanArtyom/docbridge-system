@@ -73,14 +73,14 @@
 <text class="nt" x="945" y="758">fails, the whole batch is rejected.</text>
 <text class="nt" x="945" y="774">Otherwise stores the job</text>
 <path class="mo" d="M945,832 H425"/>
-<text class="lo" x="685" y="822">④ Accepted + upload links · &lt; 500 ms</text>
+<text class="lo" x="685" y="822">④ Accepted + SAS upload link for each file · &lt; 500 ms</text>
 <path class="m" d="M945,886 H1205"/>
 <text class="l" x="1075" y="876">Job ID (Jobs queue)</text>
 <rect class="note" x="1091" y="906" width="229" height="44" rx="8"/>
 <text class="nt" x="1205" y="924">⑤ One task per file–destination</text>
 <text class="nt" x="1205" y="940">pair, status: awaiting upload</text>
 <path class="md" d="M425,998 H1465"/>
-<text class="l" x="945" y="988">⑥ Upload files with the upload links (direct), progress per file</text>
+<text class="l" x="945" y="988">⑥ Upload files with the SAS links (direct), progress per file</text>
 <path class="m" d="M1465,1052 H1725"/>
 <text class="l" x="1595" y="1042">File arrived (Upload event queue)</text>
 <rect class="note" x="1601" y="1072" width="248" height="44" rx="8"/>
